@@ -674,7 +674,7 @@ internal sealed class DiscordPipeConnection : IDisposable
                     token = refreshed;
             }
 
-            await ConnectAndHandshakeAsync(pipeName, cfg.ClientId, ct);
+            await ConnectAndHandshakeAsync(pipeName, cfg.EffectiveClientId, ct);
             bool authOk = await AuthenticateWithTokenAsync(token);
             if (!authOk && !string.IsNullOrWhiteSpace(inst.RefreshToken))
             {
@@ -714,7 +714,7 @@ internal sealed class DiscordPipeConnection : IDisposable
             {
                 try
                 {
-                    await ConnectAndHandshakeAsync(pipeName, cfg.ClientId, CancellationToken.None);
+                    await ConnectAndHandshakeAsync(pipeName, cfg.EffectiveClientId, CancellationToken.None);
                     lastHandshakeEx = null;
                     break;
                 }
@@ -730,7 +730,7 @@ internal sealed class DiscordPipeConnection : IDisposable
 
             var authResp = await SendCommandAsync("AUTHORIZE", new
             {
-                client_id = cfg.ClientId,
+                client_id = cfg.EffectiveClientId,
                 scopes = new[] { "rpc", "rpc.voice.read", "rpc.voice.write" }
             }, timeoutSeconds: 60);
 
@@ -1508,7 +1508,7 @@ internal sealed class DiscordPipeConnection : IDisposable
     {
         string redirectUri = string.IsNullOrWhiteSpace(cfg.RedirectUri) ? "http://localhost:5123" : cfg.RedirectUri;
         HttpResponseMessage resp;
-        if (string.IsNullOrWhiteSpace(cfg.ClientSecret) && !string.IsNullOrWhiteSpace(cfg.TokenExchangeUrl))
+        if (string.IsNullOrWhiteSpace(cfg.ClientSecret) && !string.IsNullOrWhiteSpace(cfg.EffectiveTokenExchangeUrl))
         {
             var payload = JsonSerializer.Serialize(new
             {
@@ -1517,13 +1517,13 @@ internal sealed class DiscordPipeConnection : IDisposable
                 redirect_uri = redirectUri
             });
             using var jsonContent = new StringContent(payload, System.Text.Encoding.UTF8, "application/json");
-            resp = await _http.PostAsync(cfg.TokenExchangeUrl, jsonContent);
+            resp = await _http.PostAsync(cfg.EffectiveTokenExchangeUrl, jsonContent);
         }
         else
         {
             using var form = new FormUrlEncodedContent(new Dictionary<string, string>
             {
-                ["client_id"] = cfg.ClientId,
+                ["client_id"] = cfg.EffectiveClientId,
                 ["client_secret"] = cfg.ClientSecret,
                 ["grant_type"] = "authorization_code",
                 ["code"] = code,
@@ -1568,7 +1568,7 @@ internal sealed class DiscordPipeConnection : IDisposable
         try
         {
             HttpResponseMessage resp;
-            if (string.IsNullOrWhiteSpace(cfg.ClientSecret) && !string.IsNullOrWhiteSpace(cfg.TokenExchangeUrl))
+            if (string.IsNullOrWhiteSpace(cfg.ClientSecret) && !string.IsNullOrWhiteSpace(cfg.EffectiveTokenExchangeUrl))
             {
                 var payload = JsonSerializer.Serialize(new
                 {
@@ -1576,13 +1576,13 @@ internal sealed class DiscordPipeConnection : IDisposable
                     refresh_token = refreshToken
                 });
                 using var jsonContent = new StringContent(payload, System.Text.Encoding.UTF8, "application/json");
-                resp = await _http.PostAsync(cfg.TokenExchangeUrl, jsonContent);
+                resp = await _http.PostAsync(cfg.EffectiveTokenExchangeUrl, jsonContent);
             }
             else
             {
                 using var form = new FormUrlEncodedContent(new Dictionary<string, string>
                 {
-                    ["client_id"] = cfg.ClientId,
+                    ["client_id"] = cfg.EffectiveClientId,
                     ["client_secret"] = cfg.ClientSecret,
                     ["grant_type"] = "refresh_token",
                     ["refresh_token"] = refreshToken
