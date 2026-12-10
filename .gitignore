@@ -1,0 +1,23 @@
+# Build outputs
+**/bin/
+**/obj/
+client/dist/
+server/wwwroot/
+dist/
+
+# Dependencies
+client/node_modules/
+
+# User runtime data & OAuth secrets (NEVER commit!)
+**/data/
+server/oauth-app.json
+oauth-app.json
+client_secret*.json
+
+# IDE / OS
+.vs/
+.vscode/
+*.user
+*.suo
+Thumbs.db
+.DS_Store

@@ -1,0 +1,76 @@
+name: Build and Release SideHUD
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version without leading v (e.g. 1.0.0)"
+        required: true
+        default: "1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+          run_install: false
+
+      - name: Install client dependencies & build
+        working-directory: client
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore & run unit tests
+        shell: pwsh
+        run: |
+          dotnet restore server/IpadPcServer.csproj -r win-x64
+          dotnet test server.Tests/IpadPcServer.Tests.csproj -c Release
+
+      - name: Resolve version
+        id: ver
+        shell: pwsh
+        run: |
+          $raw = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } else { "${{ github.event.inputs.version }}" }
+          $v = ($raw -replace '^[vV]', '').Trim()
+          if ([string]::IsNullOrWhiteSpace($v)) { $v = "1.0.0" }
+          "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Build release packages (EXE installer + Portable ZIP)
+        shell: pwsh
+        run: |
+          .\scripts\build-release.ps1 -Version "${{ steps.ver.outputs.version }}" -SkipClient -SkipTests
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: SideHUD v${{ steps.ver.outputs.version }}
+          generate_release_notes: true
+          files: |
+            dist/SideHUD-Setup-v${{ steps.ver.outputs.version }}-win-x64.exe
+            dist/SideHUD-Setup-v${{ steps.ver.outputs.version }}-win-x64.exe.sha256.txt
+            dist/SideHUD-v${{ steps.ver.outputs.version }}-win-x64.zip
+            dist/SideHUD-v${{ steps.ver.outputs.version }}-win-x64.zip.sha256.txt
