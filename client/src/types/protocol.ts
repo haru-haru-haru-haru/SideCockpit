@@ -507,6 +507,7 @@ export interface UpdateSettings {
   enabled: boolean;
   gitHubRepo: string;
   checkOnStartup: boolean;
+  autoInstall?: boolean;
   includePrerelease: boolean;
 }
 

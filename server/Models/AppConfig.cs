@@ -154,6 +154,7 @@ public sealed class UpdateSettings
     public bool Enabled { get; set; } = true;
     public string GitHubRepo { get; set; } = "haru-haru-haru-haru/SideCockpit";
     public bool CheckOnStartup { get; set; } = true;
+    public bool AutoInstall { get; set; } = true;
     public bool IncludePrerelease { get; set; } = false;
 }
 

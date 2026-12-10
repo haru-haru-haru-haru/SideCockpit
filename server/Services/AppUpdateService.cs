@@ -77,6 +77,7 @@ public sealed partial class AppUpdateService : BackgroundService
             Enabled = next.Enabled,
             GitHubRepo = normalized,
             CheckOnStartup = next.CheckOnStartup,
+            AutoInstall = next.AutoInstall,
             IncludePrerelease = next.IncludePrerelease
         };
 
@@ -110,7 +111,16 @@ public sealed partial class AppUpdateService : BackgroundService
             if (cfg is { Enabled: true, CheckOnStartup: true } &&
                 !string.IsNullOrWhiteSpace(NormalizeGitHubRepo(cfg.GitHubRepo)))
             {
-                await CheckForUpdatesAsync(manual: false, stoppingToken);
+                var status = await CheckForUpdatesAsync(manual: false, stoppingToken);
+                if (cfg.AutoInstall && status.UpdateAvailable && status.CanSelfUpdate)
+                {
+                    TrayHost.ShowBalloonNotification(
+                        $"SideCockpit v{status.LatestVersion} へ自動アップデート中",
+                        "更新ファイルをダウンロードして自動で再起動します...",
+                        System.Windows.Forms.ToolTipIcon.Info);
+                    await DownloadAndApplyAsync(stoppingToken);
+                    return;
+                }
             }
 
             using var timer = new PeriodicTimer(TimeSpan.FromHours(6));
@@ -120,7 +130,16 @@ public sealed partial class AppUpdateService : BackgroundService
                 if (current is { Enabled: true } &&
                     !string.IsNullOrWhiteSpace(NormalizeGitHubRepo(current.GitHubRepo)))
                 {
-                    await CheckForUpdatesAsync(manual: false, stoppingToken);
+                    var status = await CheckForUpdatesAsync(manual: false, stoppingToken);
+                    if (current.AutoInstall && status.UpdateAvailable && status.CanSelfUpdate)
+                    {
+                        TrayHost.ShowBalloonNotification(
+                            $"SideCockpit v{status.LatestVersion} へ自動アップデート中",
+                            "更新ファイルをダウンロードして自動で再起動します...",
+                            System.Windows.Forms.ToolTipIcon.Info);
+                        await DownloadAndApplyAsync(stoppingToken);
+                        return;
+                    }
                 }
             }
         }

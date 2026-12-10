@@ -176,7 +176,7 @@ const EMPTY_CONFIG: AppConfig = {
   launcherItems: [],
   presets: [],
   homePages: [],
-  update: { enabled: true, gitHubRepo: '', checkOnStartup: true, includePrerelease: false }
+  update: { enabled: true, gitHubRepo: '', checkOnStartup: true, autoInstall: true, includePrerelease: false }
 };
 
 const EMPTY_UPDATE: UpdateStatus = {

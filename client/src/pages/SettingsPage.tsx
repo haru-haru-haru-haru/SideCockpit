@@ -231,6 +231,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     enabled: config.update?.enabled ?? true,
     gitHubRepo: config.update?.gitHubRepo ?? '',
     checkOnStartup: config.update?.checkOnStartup ?? true,
+    autoInstall: config.update?.autoInstall ?? true,
     includePrerelease: config.update?.includePrerelease ?? false
   }));
   const [checkingUpdate, setCheckingUpdate] = useState(false);
@@ -335,6 +336,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         enabled: config.update.enabled ?? true,
         gitHubRepo: config.update.gitHubRepo ?? '',
         checkOnStartup: config.update.checkOnStartup ?? true,
+        autoInstall: config.update.autoInstall ?? true,
         includePrerelease: config.update.includePrerelease ?? false
       });
     }
@@ -3137,6 +3139,17 @@ function doGet(e) {
                 }
               />
               <span>起動時・定期（6時間毎）に自動チェック</span>
+            </label>
+
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: 'var(--text-primary)', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={updateForm.autoInstall ?? true}
+                onChange={(e) =>
+                  setUpdateForm((prev) => ({ ...prev, autoInstall: e.target.checked }))
+                }
+              />
+              <span>新バージョン検出時に自動でアップデート適用</span>
             </label>
 
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: 'var(--text-primary)', cursor: 'pointer' }}>
