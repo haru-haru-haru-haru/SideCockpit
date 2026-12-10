@@ -1836,55 +1836,63 @@ function doGet(e) {
           ))}
         </div>
 
-        {/* Local RPC OAuth Credentials */}
+        {/* Simple 1-Click Discord Guide + Collapsible Advanced OAuth */}
         <div style={{ padding: 12, borderRadius: 12, background: 'rgba(88, 101, 242, 0.08)', border: '1px solid rgba(129, 140, 248, 0.22)', marginBottom: 14 }}>
-          <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>参加中VC名の自動取得 &amp; ミュート同期（ローカルRPC設定）</div>
-          <ol style={{ margin: '0 0 10px', paddingLeft: 18, fontSize: 11, color: 'var(--text-secondary)', lineHeight: 1.7 }}>
-            <li><a href="https://discord.com/developers/applications" target="_blank" rel="noreferrer" style={{ color: '#93c5fd' }}>Discord Developer Portal</a> で「New Application」を作成（無料・自分専用）。</li>
-            <li>左メニュー「OAuth2」で <strong>Redirects</strong> に <code>http://localhost:{serverInfo.port}</code> を追加して保存。</li>
-            <li>同ページの <strong>Client ID</strong> と <strong>Client Secret</strong> を下に入力して「Discord設定を保存」を押します。</li>
-            <li>上の「<strong>RPC認証する</strong>」を通常版・PTBそれぞれ1回押すと、Discord内に許可ポップアップが出ます（承認後は自動再接続されます）。</li>
-          </ol>
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10 }}>
-            <div className="field-group">
-              <label className="field-label" htmlFor="dc-client-id">Client ID</label>
-              <input
-                id="dc-client-id"
-                name="dc-client-id"
-                className="text-input"
-                style={{ height: 36, fontSize: 13 }}
-                value={discordForm.clientId}
-                onChange={(e) => setDiscordForm({ ...discordForm, clientId: e.target.value })}
-                placeholder="例: 1234567890123456789"
-              />
-            </div>
-            <div className="field-group">
-              <label className="field-label" htmlFor="dc-client-secret">Client Secret</label>
-              <input
-                id="dc-client-secret"
-                name="dc-client-secret"
-                type="password"
-                autoComplete="off"
-                className="text-input"
-                style={{ height: 36, fontSize: 13 }}
-                value={discordForm.clientSecret}
-                onChange={(e) => setDiscordForm({ ...discordForm, clientSecret: e.target.value })}
-                placeholder="OAuth2 Client Secret"
-              />
-            </div>
-            <div className="field-group">
-              <label className="field-label" htmlFor="dc-redirect">Redirect URI</label>
-              <input
-                id="dc-redirect"
-                name="dc-redirect"
-                className="text-input"
-                style={{ height: 36, fontSize: 13 }}
-                value={discordForm.redirectUri}
-                onChange={(e) => setDiscordForm({ ...discordForm, redirectUri: e.target.value })}
-              />
-            </div>
+          <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 4 }}>かんたん Discord 連携</div>
+          <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.65 }}>
+            Discord を起動した状態で上の <strong>「RPC認証する」</strong> を押し、Discord 画面に出る <strong>「承認（Authorize）」</strong> をクリックするだけで完了します。
           </div>
+
+          <details style={{ marginTop: 10 }}>
+            <summary style={{ cursor: 'pointer', fontSize: 11.5, color: '#93c5fd', fontWeight: 600 }}>
+              高度な設定（自前の Discord アプリを使う場合）
+            </summary>
+            <ol style={{ margin: '8px 0 10px', paddingLeft: 18, fontSize: 11, color: 'var(--text-secondary)', lineHeight: 1.7 }}>
+              <li><a href="https://discord.com/developers/applications" target="_blank" rel="noreferrer" style={{ color: '#93c5fd' }}>Discord Developer Portal</a> で「New Application」を作成。</li>
+              <li>左メニュー「OAuth2」で <strong>Redirects</strong> に <code>http://localhost:{serverInfo.port}</code> を追加して保存。</li>
+              <li>Client ID と Client Secret を入力して「Discord設定を保存」を押します。</li>
+            </ol>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10 }}>
+              <div className="field-group">
+                <label className="field-label" htmlFor="dc-client-id">Client ID</label>
+                <input
+                  id="dc-client-id"
+                  name="dc-client-id"
+                  className="text-input"
+                  style={{ height: 36, fontSize: 13 }}
+                  value={discordForm.clientId}
+                  onChange={(e) => setDiscordForm({ ...discordForm, clientId: e.target.value })}
+                  placeholder="例: 1234567890123456789"
+                />
+              </div>
+              <div className="field-group">
+                <label className="field-label" htmlFor="dc-client-secret">Client Secret</label>
+                <input
+                  id="dc-client-secret"
+                  name="dc-client-secret"
+                  type="password"
+                  autoComplete="off"
+                  className="text-input"
+                  style={{ height: 36, fontSize: 13 }}
+                  value={discordForm.clientSecret}
+                  onChange={(e) => setDiscordForm({ ...discordForm, clientSecret: e.target.value })}
+                  placeholder="OAuth2 Client Secret"
+                />
+              </div>
+              <div className="field-group">
+                <label className="field-label" htmlFor="dc-redirect">Redirect URI</label>
+                <input
+                  id="dc-redirect"
+                  name="dc-redirect"
+                  className="text-input"
+                  style={{ height: 36, fontSize: 13 }}
+                  value={discordForm.redirectUri}
+                  onChange={(e) => setDiscordForm({ ...discordForm, redirectUri: e.target.value })}
+                />
+              </div>
+            </div>
+          </details>
         </div>
 
         {/* Fallback Separate Keybinds for Normal & PTB */}

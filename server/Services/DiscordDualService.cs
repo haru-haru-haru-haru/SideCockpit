@@ -153,8 +153,8 @@ public sealed class DiscordDualService : BackgroundService
         }
 
         var cfg = _configStore.GetSnapshot().Discord;
-        if (string.IsNullOrWhiteSpace(cfg.ClientId) || string.IsNullOrWhiteSpace(cfg.ClientSecret))
-            return (false, "Discord Developer Portal の Client ID と Client Secret を入力してください");
+        if (!cfg.HasValidCredentials)
+            return (false, "Discord アプリの連携設定が未設定です。管理者設定または高度な設定を確認してください。");
 
         string? pipeName = FindPipeForVariant(variant);
         if (pipeName is null)
@@ -383,7 +383,7 @@ public sealed class DiscordDualService : BackgroundService
         _normalConn.UpdateProcessPresence(normalRunning, normalMicActive);
         if (ptbEnabled) _ptbConn.UpdateProcessPresence(ptbRunning, ptbMicActive);
 
-        bool hasCreds = !string.IsNullOrWhiteSpace(cfg.ClientId) && !string.IsNullOrWhiteSpace(cfg.ClientSecret);
+        bool hasCreds = cfg.HasValidCredentials;
 
         bool needNormalConnect = hasCreds && normalRunning && !_normalConn.IsConnected && !_normalConn.IsAuthorizing && !string.IsNullOrWhiteSpace(cfg.Normal.AccessToken);
         bool needPtbConnect = ptbEnabled && hasCreds && ptbRunning && !_ptbConn.IsConnected && !_ptbConn.IsAuthorizing && !string.IsNullOrWhiteSpace(cfg.Ptb.AccessToken);
@@ -1506,16 +1506,33 @@ internal sealed class DiscordPipeConnection : IDisposable
 
     private async Task<(bool ok, string? accessToken, string? error)> ExchangeCodeForTokenAsync(DiscordSettings cfg, string code)
     {
-        using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+        string redirectUri = string.IsNullOrWhiteSpace(cfg.RedirectUri) ? "http://localhost:5123" : cfg.RedirectUri;
+        HttpResponseMessage resp;
+        if (string.IsNullOrWhiteSpace(cfg.ClientSecret) && !string.IsNullOrWhiteSpace(cfg.TokenExchangeUrl))
         {
-            ["client_id"] = cfg.ClientId,
-            ["client_secret"] = cfg.ClientSecret,
-            ["grant_type"] = "authorization_code",
-            ["code"] = code,
-            ["redirect_uri"] = string.IsNullOrWhiteSpace(cfg.RedirectUri) ? "http://localhost:5123" : cfg.RedirectUri
-        });
-
-        using var resp = await _http.PostAsync("https://discord.com/api/oauth2/token", form);
+            var payload = JsonSerializer.Serialize(new
+            {
+                grant_type = "authorization_code",
+                code,
+                redirect_uri = redirectUri
+            });
+            using var jsonContent = new StringContent(payload, System.Text.Encoding.UTF8, "application/json");
+            resp = await _http.PostAsync(cfg.TokenExchangeUrl, jsonContent);
+        }
+        else
+        {
+            using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["client_id"] = cfg.ClientId,
+                ["client_secret"] = cfg.ClientSecret,
+                ["grant_type"] = "authorization_code",
+                ["code"] = code,
+                ["redirect_uri"] = redirectUri
+            });
+            resp = await _http.PostAsync("https://discord.com/api/oauth2/token", form);
+        }
+        using (resp)
+        {
         string body = await resp.Content.ReadAsStringAsync();
         if (!resp.IsSuccessStatusCode)
         {
@@ -1543,21 +1560,38 @@ internal sealed class DiscordPipeConnection : IDisposable
 
         SaveTokens(access, refresh, DateTime.UtcNow.AddSeconds(expiresIn));
         return (true, access, null);
+        }
     }
 
     private async Task<string?> RefreshAccessTokenAsync(DiscordSettings cfg, string refreshToken)
     {
         try
         {
-            using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+            HttpResponseMessage resp;
+            if (string.IsNullOrWhiteSpace(cfg.ClientSecret) && !string.IsNullOrWhiteSpace(cfg.TokenExchangeUrl))
             {
-                ["client_id"] = cfg.ClientId,
-                ["client_secret"] = cfg.ClientSecret,
-                ["grant_type"] = "refresh_token",
-                ["refresh_token"] = refreshToken
-            });
+                var payload = JsonSerializer.Serialize(new
+                {
+                    grant_type = "refresh_token",
+                    refresh_token = refreshToken
+                });
+                using var jsonContent = new StringContent(payload, System.Text.Encoding.UTF8, "application/json");
+                resp = await _http.PostAsync(cfg.TokenExchangeUrl, jsonContent);
+            }
+            else
+            {
+                using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["client_id"] = cfg.ClientId,
+                    ["client_secret"] = cfg.ClientSecret,
+                    ["grant_type"] = "refresh_token",
+                    ["refresh_token"] = refreshToken
+                });
+                resp = await _http.PostAsync("https://discord.com/api/oauth2/token", form);
+            }
 
-            using var resp = await _http.PostAsync("https://discord.com/api/oauth2/token", form);
+            using (resp)
+            {
             if (!resp.IsSuccessStatusCode) return null;
 
             string body = await resp.Content.ReadAsStringAsync();
@@ -1568,6 +1602,7 @@ internal sealed class DiscordPipeConnection : IDisposable
 
             SaveTokens(access, refresh, DateTime.UtcNow.AddSeconds(expiresIn));
             return access;
+            }
         }
         catch
         {

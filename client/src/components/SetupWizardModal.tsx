@@ -617,8 +617,8 @@ export const SetupWizardModal: React.FC<SetupWizardModalProps> = ({
                       {authorizingVariant === inst.variant
                         ? 'Discord 承認待ち...'
                         : inst.rpcAuthorized
-                          ? 'RPC 再認証する'
-                          : 'この Discord を RPC 認証する'}
+                          ? 'Discord を再連携する'
+                          : 'Discord を連携する（承認画面を開く）'}
                     </button>
                   </div>
                 ))}
@@ -637,64 +637,73 @@ export const SetupWizardModal: React.FC<SetupWizardModalProps> = ({
               >
                 <div style={{ fontWeight: 700, color: 'var(--text-primary)', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
                   <MicOff size={14} color="#818cf8" />
-                  <span>VC 名・参加者取得のためのローカル RPC 設定（無料・1回だけ）</span>
+                  <span>かんたん 1 ステップ連携</span>
                 </div>
-                <ol style={{ margin: '0 0 8px', paddingLeft: 18 }}>
-                  <li>
-                    <a href="https://discord.com/developers/applications" target="_blank" rel="noreferrer" style={{ color: '#93c5fd', textDecoration: 'underline' }}>
-                      Discord Developer Portal
-                    </a>{' '}
-                    で <strong>New Application</strong> を作成します。
-                  </li>
-                  <li>
-                    左メニュー <strong>OAuth2 → Redirects</strong> に次の URL を追加して保存：
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 6 }}>
-                      <code style={{ color: '#93c5fd' }}>{redirectUriDefault}</code>
-                      <button
-                        type="button"
-                        className="ghost-btn"
-                        style={{ padding: '2px 7px', fontSize: 11 }}
-                        onClick={async () => {
-                          try {
-                            await navigator.clipboard.writeText(redirectUriDefault);
-                            setCopiedRedirect(true);
-                            setTimeout(() => setCopiedRedirect(false), 1800);
-                          } catch {
-                            // ignore
-                          }
-                        }}
-                      >
-                        {copiedRedirect ? 'コピー済' : 'コピー'}
-                      </button>
-                    </span>
-                  </li>
-                  <li>Client ID / Client Secret を下に入力して「Discord 設定を保存」→ 上の「RPC 認証する」を押します。</li>
-                </ol>
+                <div>
+                  Discord を起動した状態で上の <strong>「Discord を連携する」</strong> を押し、Discord に表示される <strong>「承認（Authorize）」</strong> を押すだけで VC 操作・ミュート同期が使えます。
+                </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
-                  <div className="field-group">
-                    <label className="field-label" htmlFor="wiz-dc-id">Client ID</label>
-                    <input
-                      id="wiz-dc-id"
-                      className="text-input"
-                      value={discordForm.clientId}
-                      onChange={(e) => setDiscordForm({ ...discordForm, clientId: e.target.value })}
-                      placeholder="例: 1234567890123456789"
-                    />
+                <details style={{ marginTop: 8 }}>
+                  <summary style={{ cursor: 'pointer', fontSize: 11.5, color: '#93c5fd', fontWeight: 600 }}>
+                    高度な設定（自前の Discord アプリを使う場合）
+                  </summary>
+                  <ol style={{ margin: '8px 0 8px', paddingLeft: 18 }}>
+                    <li>
+                      <a href="https://discord.com/developers/applications" target="_blank" rel="noreferrer" style={{ color: '#93c5fd', textDecoration: 'underline' }}>
+                        Discord Developer Portal
+                      </a>{' '}
+                      で <strong>New Application</strong> を作成します。
+                    </li>
+                    <li>
+                      左メニュー <strong>OAuth2 → Redirects</strong> に次の URL を追加して保存：
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 6 }}>
+                        <code style={{ color: '#93c5fd' }}>{redirectUriDefault}</code>
+                        <button
+                          type="button"
+                          className="ghost-btn"
+                          style={{ padding: '2px 7px', fontSize: 11 }}
+                          onClick={async () => {
+                            try {
+                              await navigator.clipboard.writeText(redirectUriDefault);
+                              setCopiedRedirect(true);
+                              setTimeout(() => setCopiedRedirect(false), 1800);
+                            } catch {
+                              // ignore
+                            }
+                          }}
+                        >
+                          {copiedRedirect ? 'コピー済' : 'コピー'}
+                        </button>
+                      </span>
+                    </li>
+                    <li>Client ID / Client Secret を入力して保存後、上の連携ボタンを押します。</li>
+                  </ol>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
+                    <div className="field-group">
+                      <label className="field-label" htmlFor="wiz-dc-id">Client ID</label>
+                      <input
+                        id="wiz-dc-id"
+                        className="text-input"
+                        value={discordForm.clientId}
+                        onChange={(e) => setDiscordForm({ ...discordForm, clientId: e.target.value })}
+                        placeholder="例: 1234567890123456789"
+                      />
+                    </div>
+                    <div className="field-group">
+                      <label className="field-label" htmlFor="wiz-dc-secret">Client Secret</label>
+                      <input
+                        id="wiz-dc-secret"
+                        type="password"
+                        autoComplete="off"
+                        className="text-input"
+                        value={discordForm.clientSecret}
+                        onChange={(e) => setDiscordForm({ ...discordForm, clientSecret: e.target.value })}
+                        placeholder="OAuth2 Client Secret"
+                      />
+                    </div>
                   </div>
-                  <div className="field-group">
-                    <label className="field-label" htmlFor="wiz-dc-secret">Client Secret</label>
-                    <input
-                      id="wiz-dc-secret"
-                      type="password"
-                      autoComplete="off"
-                      className="text-input"
-                      value={discordForm.clientSecret}
-                      onChange={(e) => setDiscordForm({ ...discordForm, clientSecret: e.target.value })}
-                      placeholder="OAuth2 Client Secret"
-                    />
-                  </div>
-                </div>
+                </details>
               </div>
 
               <div style={{ padding: 12, borderRadius: 12, background: 'var(--bg-surface-1)', border: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: 8 }}>

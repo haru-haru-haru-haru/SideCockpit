@@ -59,9 +59,13 @@ public sealed class DiscordSettings
     public string DeafenShortcut { get; set; } = "Ctrl+Shift+D";
 
     // Local RPC OAuth2 app credentials (free personal app in Discord Developer Portal)
-    public string ClientId { get; set; } = string.Empty;
+    public string ClientId { get; set; } = "1578807739763793980";
     public string ClientSecret { get; set; } = string.Empty;
+    public string TokenExchangeUrl { get; set; } = "https://sidecockpit-discord-auth.haruharu1221.workers.dev";
     public string RedirectUri { get; set; } = "http://localhost:5123";
+    public bool HasValidCredentials =>
+        !string.IsNullOrWhiteSpace(ClientId) &&
+        (!string.IsNullOrWhiteSpace(ClientSecret) || !string.IsNullOrWhiteSpace(TokenExchangeUrl));
 
     public DiscordInstanceConfig Normal { get; set; } = new() { MuteShortcut = "F13", DeafenShortcut = "F14", StreamShortcut = "F17" };
     public DiscordInstanceConfig Ptb { get; set; } = new() { MuteShortcut = "F15", DeafenShortcut = "F16", StreamShortcut = "F18" };
