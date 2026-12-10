@@ -12,7 +12,7 @@ if (-not $isAdmin) {
     exit 0
 }
 
-$RuleName = "SideHUD Controller (TCP $Port)"
+$RuleName = "SideCockpit Controller (TCP $Port)"
 $existing = Get-NetFirewallRule -DisplayName $RuleName -ErrorAction SilentlyContinue
 if ($existing) {
     Remove-NetFirewallRule -DisplayName $RuleName
@@ -20,7 +20,7 @@ if ($existing) {
 
 # Remove any auto-generated Windows Firewall Block rules for IpadPcServer.exe
 $blockRules = Get-NetFirewallRule -Direction Inbound -Action Block -ErrorAction SilentlyContinue | Where-Object {
-    $_.DisplayName -like "*SideHUD*" -or $_.DisplayName -like "*ipadpcserver*" -or $_.DisplayName -like "*IpadPcServer*"
+    $_.DisplayName -like "*SideCockpit*" -or $_.DisplayName -like "*ipadpcserver*" -or $_.DisplayName -like "*IpadPcServer*"
 }
 if ($blockRules) {
     $blockRules | Remove-NetFirewallRule

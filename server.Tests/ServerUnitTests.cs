@@ -651,11 +651,11 @@ END:VCALENDAR
     public void AppUpdate_FindExtractedAppRoot_FindsNestedFolder()
     {
         string tempRoot = Path.Combine(Path.GetTempPath(), $"pcdeck-test-{Guid.NewGuid():N}");
-        string nestedDir = Path.Combine(tempRoot, "SideHUD-v1.0.1-win-x64");
+        string nestedDir = Path.Combine(tempRoot, "SideCockpit-v1.0.1-win-x64");
         try
         {
             Directory.CreateDirectory(nestedDir);
-            File.WriteAllText(Path.Combine(nestedDir, "SideHUD.exe"), "stub");
+            File.WriteAllText(Path.Combine(nestedDir, "SideCockpit.exe"), "stub");
 
             string? found = AppUpdateService.FindExtractedAppRoot(tempRoot);
             Assert.Equal(nestedDir, found);

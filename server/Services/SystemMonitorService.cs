@@ -45,7 +45,7 @@ public sealed class SystemMonitorService : BackgroundService
     {
         "idle", "system", "registry", "smss", "csrss", "wininit", "services",
         "lsass", "svchost", "winlogon", "dwm", "fontdrvhost", "memory compression",
-        "audiodg", "spoolsv", "explorer", "SideHUD", "IpadPcServer"
+        "audiodg", "spoolsv", "explorer", "SideCockpit", "IpadPcServer"
     };
 
     private SystemSnapshotDto _latest = new(

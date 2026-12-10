@@ -30,9 +30,9 @@ public sealed record StartupWolStatusDto(
 /// </summary>
 public sealed class StartupWolService
 {
-    public const string AdminTaskName = "SideHUD AutoStart (Admin)";
+    public const string AdminTaskName = "SideCockpit AutoStart (Admin)";
     private const string RunRegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string RunValueName = "SideHUDServer";
+    private const string RunValueName = "SideCockpitServer";
     private const string PowerRegPath = @"SYSTEM\CurrentControlSet\Control\Session Manager\Power";
     private const string NicClassRegPath = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e972-e325-11ce-bfc1-08002be10318}";
 
@@ -115,7 +115,7 @@ public sealed class StartupWolService
         {
             bool needElevate = !TrayHost.IsAdministrator();
             string targetUser = GetCurrentInteractiveUser();
-            string exePath = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "SideHUD.exe");
+            string exePath = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "SideCockpit.exe");
             string workDir = Path.GetDirectoryName(exePath) ?? AppContext.BaseDirectory;
 
             if (enabled)
@@ -135,7 +135,7 @@ public sealed class StartupWolService
                     $"$t = New-ScheduledTaskTrigger -AtLogOn -User '{safeUser}'; " +
                     $"$p = New-ScheduledTaskPrincipal -UserId '{safeUser}' -LogonType Interactive -RunLevel Highest; " +
                     $"$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Days 0) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1); " +
-                    $"Register-ScheduledTask -TaskName '{safeTask}' -Action $a -Trigger $t -Principal $p -Settings $s -Description 'Starts SideHUD in System Tray with Admin privileges (no UAC prompt).' | Out-Null";
+                    $"Register-ScheduledTask -TaskName '{safeTask}' -Action $a -Trigger $t -Principal $p -Settings $s -Description 'Starts SideCockpit in System Tray with Admin privileges (no UAC prompt).' | Out-Null";
 
                 int code = RunPowerShell(psScript, needElevate);
                 if (code == 0 && IsAdminTaskStartupEnabled())

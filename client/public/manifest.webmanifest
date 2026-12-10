@@ -1,6 +1,6 @@
 {
-  "name": "SideHUD — ゲーミングコックピット HUD",
-  "short_name": "SideHUD",
+  "name": "SideCockpit — ゲーミングコックピット HUD",
+  "short_name": "SideCockpit",
   "description": "ゲームを中断せずにiPadやサブモニターからDiscord・音量・PCステータス・ウィンドウ・タイマーを手元で制御",
   "start_url": "/",
   "display": "standalone",

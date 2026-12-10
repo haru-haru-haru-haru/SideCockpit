@@ -4,25 +4,25 @@
   and cleans up Scheduled Task & Registry auto-start entries.
 #>
 param(
-    [string]$InstallDir = (Join-Path $env:LOCALAPPDATA "SideHUD"),
+    [string]$InstallDir = (Join-Path $env:LOCALAPPDATA "SideCockpit"),
     [switch]$KeepData
 )
 
 $ErrorActionPreference = "Stop"
 
-Write-Host "[SideHUD Uninstaller] Stopping SideHUD..." -ForegroundColor Yellow
-Stop-Process -Name SideHUD, IpadPcServer -Force -ErrorAction SilentlyContinue
+Write-Host "[SideCockpit Uninstaller] Stopping SideCockpit..." -ForegroundColor Yellow
+Stop-Process -Name SideCockpit, IpadPcServer -Force -ErrorAction SilentlyContinue
 Start-Sleep -Milliseconds 400
 
 # Remove Windows Settings Uninstall entries & Registry auto-start
-Remove-Item -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\SideHUD" -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\SideCockpit" -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\PCDeck" -Recurse -Force -ErrorAction SilentlyContinue
-Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "SideHUDServer" -ErrorAction SilentlyContinue
+Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "SideCockpitServer" -ErrorAction SilentlyContinue
 Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "PCDeckServer" -ErrorAction SilentlyContinue
 
 # Remove Scheduled Task (elevate only if task exists and we aren't Admin)
 $hasTask = $false
-foreach ($tn in @("SideHUD AutoStart (Admin)", "PC Deck AutoStart (Admin)")) {
+foreach ($tn in @("SideCockpit AutoStart (Admin)", "PC Deck AutoStart (Admin)")) {
     try {
         & schtasks.exe /Query /TN $tn > $null 2>&1
         if ($LASTEXITCODE -eq 0) { $hasTask = $true }
@@ -32,23 +32,23 @@ foreach ($tn in @("SideHUD AutoStart (Admin)", "PC Deck AutoStart (Admin)")) {
 if ($hasTask) {
     $isAdmin = ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
     if ($isAdmin) {
-        Unregister-ScheduledTask -TaskName "SideHUD AutoStart (Admin)" -Confirm:$false -ErrorAction SilentlyContinue
+        Unregister-ScheduledTask -TaskName "SideCockpit AutoStart (Admin)" -Confirm:$false -ErrorAction SilentlyContinue
         Unregister-ScheduledTask -TaskName "PC Deck AutoStart (Admin)" -Confirm:$false -ErrorAction SilentlyContinue
     } else {
         try {
-            Start-Process -FilePath "powershell.exe" -Verb RunAs -ArgumentList "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", "Unregister-ScheduledTask -TaskName 'SideHUD AutoStart (Admin)' -Confirm:`$false -ErrorAction SilentlyContinue; Unregister-ScheduledTask -TaskName 'PC Deck AutoStart (Admin)' -Confirm:`$false -ErrorAction SilentlyContinue" -Wait
+            Start-Process -FilePath "powershell.exe" -Verb RunAs -ArgumentList "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", "Unregister-ScheduledTask -TaskName 'SideCockpit AutoStart (Admin)' -Confirm:`$false -ErrorAction SilentlyContinue; Unregister-ScheduledTask -TaskName 'PC Deck AutoStart (Admin)' -Confirm:`$false -ErrorAction SilentlyContinue" -Wait
         } catch {}
     }
 }
 
 # Remove Start Menu folder & Desktop shortcut
 foreach ($sm in @(
-    (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\SideHUD"),
+    (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\SideCockpit"),
     (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\PC Deck")
 )) {
     if (Test-Path $sm) { Remove-Item -Recurse -Force $sm }
 }
-foreach ($dl in @("SideHUD.lnk", "PC Deck.lnk")) {
+foreach ($dl in @("SideCockpit.lnk", "PC Deck.lnk")) {
     $DesktopShortcut = Join-Path ([Environment]::GetFolderPath("Desktop")) $dl
     if (Test-Path $DesktopShortcut) {
         Remove-Item -Force $DesktopShortcut -ErrorAction SilentlyContinue

@@ -18,8 +18,8 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 
-$PackageName = "SideHUD-v$Version-win-x64"
-$SetupExeName = "SideHUD-Setup-v$Version-win-x64.exe"
+$PackageName = "SideCockpit-v$Version-win-x64"
+$SetupExeName = "SideCockpit-Setup-v$Version-win-x64.exe"
 $DistRoot = Join-Path $Root "dist"
 $OutDir = Join-Path $DistRoot $PackageName
 $ZipPath = Join-Path $DistRoot "$PackageName.zip"
@@ -27,7 +27,7 @@ $ShaPath = "$ZipPath.sha256.txt"
 $SetupExePath = Join-Path $DistRoot $SetupExeName
 $SetupShaPath = "$SetupExePath.sha256.txt"
 
-Write-Host "[SideHUD Release] Target: $PackageName" -ForegroundColor Cyan
+Write-Host "[SideCockpit Release] Target: $PackageName" -ForegroundColor Cyan
 
 # 1. Build frontend PWA into server/wwwroot
 if (-not $SkipClient) {
@@ -120,17 +120,17 @@ $AdminBat = @'
 @echo off
 set "DIR=%~dp0"
 if "%DIR:~-1%"=="\" set "DIR=%DIR:~0,-1%"
-powershell -NoProfile -WindowStyle Hidden -Command "Start-Process -FilePath ($env:DIR + '\SideHUD.exe') -WorkingDirectory $env:DIR -Verb RunAs"
+powershell -NoProfile -WindowStyle Hidden -Command "Start-Process -FilePath ($env:DIR + '\SideCockpit.exe') -WorkingDirectory $env:DIR -Verb RunAs"
 '@
-Set-Content -Path (Join-Path $OutDir "start-sidehud-admin.bat") -Value $AdminBat -Encoding Ascii
+Set-Content -Path (Join-Path $OutDir "start-sidecockpit-admin.bat") -Value $AdminBat -Encoding Ascii
 
 $NormalBat = @'
 @echo off
 set "DIR=%~dp0"
 if "%DIR:~-1%"=="\" set "DIR=%DIR:~0,-1%"
-start "" /D "%DIR%" "%DIR%\SideHUD.exe"
+start "" /D "%DIR%" "%DIR%\SideCockpit.exe"
 '@
-Set-Content -Path (Join-Path $OutDir "start-sidehud.bat") -Value $NormalBat -Encoding Ascii
+Set-Content -Path (Join-Path $OutDir "start-sidecockpit.bat") -Value $NormalBat -Encoding Ascii
 
 $InstallBat = @'
 @echo off
@@ -140,18 +140,18 @@ if "%DIR:~-1%"=="\" set "DIR=%DIR:~0,-1%"
 powershell -NoProfile -ExecutionPolicy Bypass -File "%DIR%\scripts\install-pc-deck.ps1"
 pause
 '@
-Set-Content -Path (Join-Path $OutDir "install-sidehud.bat") -Value $InstallBat -Encoding Ascii
+Set-Content -Path (Join-Path $OutDir "install-sidecockpit.bat") -Value $InstallBat -Encoding Ascii
 
 # Plain Japanese quick-start guide inside root folder (UTF-8 BOM for Windows Notepad)
 $QuickStartTxt = @"
 ============================================================
-  SideHUD v$Version - はじめに（かんたん使い方ガイド）
+  SideCockpit v$Version - はじめに（かんたん使い方ガイド）
 ============================================================
 
 【1. おすすめ：ワンクリックでPCへインストール】
-  1) 「install-sidehud.bat」をダブルクリックします。
+  1) 「install-sidecockpit.bat」をダブルクリックします。
   2) 管理者権限の許可（はい）を押すと、以下が自動で完了します：
-     - PC本体（%LocalAppData%\SideHUD）への配置
+     - PC本体（%LocalAppData%\SideCockpit）への配置
      - デスクトップ & スタートメニューへショートカット登録
      - Windows ファイアウォール通信許可（TCP 5123）
      - Windows起動時の自動起動（UAC確認なし）設定
@@ -159,9 +159,9 @@ $QuickStartTxt = @"
 
 【2. インストールせずこのフォルダから直接起動したい場合】
   - おすすめ（CPU温度表示・通信自動許可）：
-      「start-sidehud-admin.bat」をダブルクリック
+      「start-sidecockpit-admin.bat」をダブルクリック
   - 通常権限で起動：
-      「start-sidehud.bat」または「SideHUD.exe」をダブルクリック
+      「start-sidecockpit.bat」または「SideCockpit.exe」をダブルクリック
 
 【3. iPad との接続（フルスクリーンアプリ化）】
   1) PCと同じ Wi-Fi に繋いだ iPad のカメラで QRコードを読み取ります。
@@ -196,9 +196,9 @@ $MetaSrc = Join-Path $DistRoot "_SetupAssemblyInfo.cs"
 if ((Test-Path $CscPath) -and (Test-Path $SetupSrc)) {
     @"
 using System.Reflection;
-[assembly: AssemblyTitle("SideHUD Setup")]
-[assembly: AssemblyProduct("SideHUD")]
-[assembly: AssemblyCompany("SideHUD")]
+[assembly: AssemblyTitle("SideCockpit Setup")]
+[assembly: AssemblyProduct("SideCockpit")]
+[assembly: AssemblyCompany("SideCockpit")]
 [assembly: AssemblyVersion("$NumericVersion.0")]
 [assembly: AssemblyFileVersion("$NumericVersion.0")]
 "@ | Set-Content -Path $MetaSrc -Encoding UTF8
@@ -234,7 +234,7 @@ using System.Reflection;
 
 $SizeMb = [Math]::Round((Get-Item $ZipPath).Length / 1MB, 1)
 Write-Host ""
-Write-Host "[SideHUD Release] Done!" -ForegroundColor Green
+Write-Host "[SideCockpit Release] Done!" -ForegroundColor Green
 Write-Host "  Installer EXE: $SetupExePath ($SetupSizeMb MB)"
 Write-Host "  EXE SHA256:    $SetupHash"
 Write-Host "  Portable ZIP:  $ZipPath ($SizeMb MB)"

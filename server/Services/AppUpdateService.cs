@@ -37,7 +37,7 @@ public sealed partial class AppUpdateService : BackgroundService
         };
         string currentVer = TrayHost.GetAppVersion();
         _http.DefaultRequestHeaders.UserAgent.Clear();
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd($"SideHUD/{currentVer}");
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd($"SideCockpit/{currentVer}");
         _http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
 
         var cfg = _configStore.GetSnapshot().Update ?? new UpdateSettings();
@@ -289,7 +289,7 @@ public sealed partial class AppUpdateService : BackgroundService
             {
                 _notifiedAvailable = true;
                 TrayHost.ShowBalloonNotification(
-                    $"SideHUD v{latestVer} が利用可能です",
+                    $"SideCockpit v{latestVer} が利用可能です",
                     "ダッシュボードまたは設定画面から1クリックでアップデートできます。",
                     System.Windows.Forms.ToolTipIcon.Info);
             }
@@ -326,7 +326,7 @@ public sealed partial class AppUpdateService : BackgroundService
             var current = GetStatus();
             if (!IsRunningPackagedExe())
             {
-                const string devMsg = "開発環境 (dotnet run) では自己上書き更新を実行できません。ビルド済みリリース版 SideHUD.exe で実行してください。";
+                const string devMsg = "開発環境 (dotnet run) では自己上書き更新を実行できません。ビルド済みリリース版 SideCockpit.exe で実行してください。";
                 SetStatus(current with { State = "error", LastError = devMsg });
                 await BroadcastAsync();
                 return (false, devMsg);
@@ -402,7 +402,7 @@ public sealed partial class AppUpdateService : BackgroundService
             string? sourceAppDir = FindExtractedAppRoot(extractDir);
             if (string.IsNullOrEmpty(sourceAppDir))
             {
-                throw new InvalidOperationException("解凍されたパッケージ内に SideHUD.exe が見つかりません");
+                throw new InvalidOperationException("解凍されたパッケージ内に SideCockpit.exe が見つかりません");
             }
 
             // Guarantee user's data/ folder cannot be overwritten even if release zip accidentally bundled one
@@ -420,7 +420,7 @@ public sealed partial class AppUpdateService : BackgroundService
             await File.WriteAllTextAsync(scriptPath, BuildUpdaterPowerShellScript(), new UTF8Encoding(false), ct);
 
             string targetDir = AppContext.BaseDirectory.TrimEnd('\\', '/');
-            string exeName = Path.GetFileName(Environment.ProcessPath ?? "SideHUD.exe");
+            string exeName = Path.GetFileName(Environment.ProcessPath ?? "SideCockpit.exe");
             int currentPid = Environment.ProcessId;
 
             var psi = new ProcessStartInfo
@@ -680,7 +680,7 @@ if ($StagingDir -and (Test-Path $StagingDir)) {
             {
                 int score = 0;
                 if (name.Contains("win-x64", StringComparison.OrdinalIgnoreCase)) score += 10;
-                if (name.Contains("sidehud", StringComparison.OrdinalIgnoreCase) ||
+                if (name.Contains("sidecockpit", StringComparison.OrdinalIgnoreCase) ||
                     name.Contains("pcdeck", StringComparison.OrdinalIgnoreCase))
                     score += 5;
 
@@ -714,7 +714,7 @@ if ($StagingDir -and (Test-Path $StagingDir)) {
     }
 
     private static bool HasServerExe(string dir)
-        => File.Exists(Path.Combine(dir, "SideHUD.exe")) ||
+        => File.Exists(Path.Combine(dir, "SideCockpit.exe")) ||
            File.Exists(Path.Combine(dir, "IpadPcServer.exe"));
 
     public static string? FindExtractedAppRoot(string extractDir)
@@ -744,7 +744,7 @@ if ($StagingDir -and (Test-Path $StagingDir)) {
         string? proc = processPath ?? Environment.ProcessPath;
         if (string.IsNullOrWhiteSpace(proc)) return false;
         string file = Path.GetFileName(proc);
-        if (!string.Equals(file, "SideHUD.exe", StringComparison.OrdinalIgnoreCase) &&
+        if (!string.Equals(file, "SideCockpit.exe", StringComparison.OrdinalIgnoreCase) &&
             !string.Equals(file, "IpadPcServer.exe", StringComparison.OrdinalIgnoreCase))
             return false;
 

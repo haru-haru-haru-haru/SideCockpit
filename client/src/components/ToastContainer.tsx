@@ -85,7 +85,7 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 5 }}>
                 <Download size={13} color="var(--accent-primary)" />
-                <span>{isUpdateBusy ? 'SideHUD アップデート中' : '新しいアップデートが利用可能'}</span>
+                <span>{isUpdateBusy ? 'SideCockpit アップデート中' : '新しいアップデートが利用可能'}</span>
               </div>
               <div style={{ fontSize: 11, color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {updatePhaseText}

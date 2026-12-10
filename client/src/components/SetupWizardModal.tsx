@@ -818,7 +818,7 @@ export const SetupWizardModal: React.FC<SetupWizardModalProps> = ({
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '4px 0' }}>
                 <CheckCircle2 size={24} color="#34d399" />
                 <div>
-                  <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)' }}>SideHUD の準備が整いました！</div>
+                  <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)' }}>SideCockpit の準備が整いました！</div>
                   <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>スキップした項目はいつでも左メニュー「設定」から変更できます。</div>
                 </div>
               </div>

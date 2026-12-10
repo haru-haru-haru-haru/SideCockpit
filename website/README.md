@@ -1,4 +1,4 @@
-# SideHUD ダウンロードサイト（GitHub Pages / Vercel 両対応）
+# SideCockpit ダウンロードサイト（GitHub Pages / Vercel 両対応）
 
 GitHub リポジトリさえあれば **Vercel などの外部サービスを使わず、GitHub Pages だけで完全無料・商用制限なし** に公開できます。  
 さらに `ユーザー名.github.io/リポジトリ名/` で開かれた場合は、**同じリポジトリの GitHub Releases を自動検出** するため `config.js` の編集すら不要です。
@@ -14,16 +14,16 @@ GitHub リポジトリさえあれば **Vercel などの外部サービスを使
 [`.github/workflows/deploy-pages.yml`](../.github/workflows/deploy-pages.yml) を同梱済みです。
 1. GitHub リポジトリの **Settings → Pages** を開く。
 2. **Build and deployment → Source** を **「GitHub Actions」** に変更する。
-3. **Actions** タブで「Deploy SideHUD Site to GitHub Pages」を実行する（以降は `website/` 更新のたびに自動公開されます）。
+3. **Actions** タブで「Deploy SideCockpit Site to GitHub Pages」を実行する（以降は `website/` 更新のたびに自動公開されます）。
    - 公開 URL 例：`https://ユーザー名.github.io/リポジトリ名/`
 
 ### 3. `.exe` インストーラーを Releases にアップロード
 1. リポジトリの **Releases → Create a new release**（タグ例 `v1.0.0`）を開く。
 2. `dist/` に生成された以下のファイルをドラッグ＆ドロップで添付して **Publish release**：
-   - `SideHUD-Setup-v1.0.0-win-x64.exe`
-   - `SideHUD-Setup-v1.0.0-win-x64.exe.sha256.txt`
-   - `SideHUD-v1.0.0-win-x64.zip`
-   - `SideHUD-v1.0.0-win-x64.zip.sha256.txt`
+   - `SideCockpit-Setup-v1.0.0-win-x64.exe`
+   - `SideCockpit-Setup-v1.0.0-win-x64.exe.sha256.txt`
+   - `SideCockpit-v1.0.0-win-x64.zip`
+   - `SideCockpit-v1.0.0-win-x64.zip.sha256.txt`
 3. 公開 URL にアクセスすると、自動で最新リリースの `.exe` / `.zip` ダウンロード・SHA-256・リリースノートが表示されます！
 
 > ※ **個人設定でも同じリポジトリ名を入れておくと便利**: アプリ側「設定 → 情報・システム → 自動アップデート」に `ユーザー名/リポジトリ名` を入れておけば、ユーザーはアプリ内 1 クリック更新も可能になります。

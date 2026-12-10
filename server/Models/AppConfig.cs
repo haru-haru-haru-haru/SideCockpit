@@ -152,7 +152,7 @@ public sealed class CalendarSettings
 public sealed class UpdateSettings
 {
     public bool Enabled { get; set; } = true;
-    public string GitHubRepo { get; set; } = "haru-haru-haru-haru/SideHUD";
+    public string GitHubRepo { get; set; } = "haru-haru-haru-haru/SideCockpit";
     public bool CheckOnStartup { get; set; } = true;
     public bool IncludePrerelease { get; set; } = false;
 }

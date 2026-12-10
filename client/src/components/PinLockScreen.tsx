@@ -73,7 +73,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ machineName, onVer
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="SideHUD PIN ロック画面"
+      aria-label="SideCockpit PIN ロック画面"
       style={{
         position: 'fixed',
         inset: 0,
@@ -113,7 +113,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ machineName, onVer
         </div>
 
         <div style={{ textAlign: 'center' }}>
-          <div style={{ fontSize: 18, fontWeight: 900, color: '#f8fafc' }}>SideHUD ロック中</div>
+          <div style={{ fontSize: 18, fontWeight: 900, color: '#f8fafc' }}>SideCockpit ロック中</div>
           <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
             <strong>{machineName}</strong> へ接続するには PIN（4〜8桁）を入力してください
           </div>

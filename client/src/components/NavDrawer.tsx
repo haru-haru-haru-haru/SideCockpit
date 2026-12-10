@@ -35,7 +35,7 @@ export const NavDrawer: React.FC<NavDrawerProps> = ({ open, current, machineName
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <img src="/icons/icon.svg" alt="" width={28} height={28} style={{ borderRadius: 7, flexShrink: 0 }} />
             <div>
-              <div style={{ fontSize: 17, fontWeight: 800, letterSpacing: '-0.01em' }}>SideHUD</div>
+              <div style={{ fontSize: 17, fontWeight: 800, letterSpacing: '-0.01em' }}>SideCockpit</div>
               <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{machineName}</div>
             </div>
           </div>

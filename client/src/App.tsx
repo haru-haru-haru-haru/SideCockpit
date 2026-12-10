@@ -165,7 +165,7 @@ export const App: React.FC = () => {
       setShowSetupGuide(true);
       setSetupWizardOpen(true);
       setPage('settings');
-      dash.pushToast('info', 'ようこそ SideHUD へ！iPad・OBS・Discord の順に設定しましょう');
+      dash.pushToast('info', 'ようこそ SideCockpit へ！iPad・OBS・Discord の順に設定しましょう');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

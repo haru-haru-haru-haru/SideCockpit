@@ -8,8 +8,8 @@ if (-not $isAdmin) {
     exit 0
 }
 
-Unregister-ScheduledTask -TaskName "SideHUD AutoStart (Admin)" -Confirm:$false -ErrorAction SilentlyContinue
+Unregister-ScheduledTask -TaskName "SideCockpit AutoStart (Admin)" -Confirm:$false -ErrorAction SilentlyContinue
 Unregister-ScheduledTask -TaskName "PC Deck AutoStart (Admin)" -Confirm:$false -ErrorAction SilentlyContinue
-Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "SideHUDServer" -ErrorAction SilentlyContinue
+Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "SideCockpitServer" -ErrorAction SilentlyContinue
 Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "PCDeckServer" -ErrorAction SilentlyContinue
-Write-Host "[SideHUD] Auto-start removed." -ForegroundColor Green
+Write-Host "[SideCockpit] Auto-start removed." -ForegroundColor Green

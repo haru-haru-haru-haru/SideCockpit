@@ -78,8 +78,8 @@ if (enableTray)
         {
             Application.EnableVisualStyles();
             MessageBox.Show(
-                $"SideHUD はすでに起動中です（ポート {listenPort}）。\n画面右下のタスクトレイをご確認ください。",
-                "SideHUD",
+                $"SideCockpit はすでに起動中です（ポート {listenPort}）。\n画面右下のタスクトレイをご確認ください。",
+                "SideCockpit",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information);
         }
@@ -598,7 +598,7 @@ app.MapGet("/api/calendar/oauth/callback", async (HttpRequest req, GoogleCalenda
 <html lang="ja">
 <head>
   <meta charset="utf-8" />
-  <title>{{title}} — SideHUD</title>
+  <title>{{title}} — SideCockpit</title>
   <style>
     body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
       background:#0b1120; color:#f8fafc; font-family:system-ui,-apple-system,sans-serif; padding:24px; }
@@ -613,7 +613,7 @@ app.MapGet("/api/calendar/oauth/callback", async (HttpRequest req, GoogleCalenda
   <div class="box">
     <h1>{{title}}</h1>
     <p>{{safeMsg}}</p>
-    <div class="hint">このタブは閉じて、SideHUD に戻って構いません。</div>
+    <div class="hint">このタブは閉じて、SideCockpit に戻って構いません。</div>
   </div>
 </body>
 </html>
@@ -1490,9 +1490,9 @@ if (enableTray)
     });
 }
 
-Console.WriteLine($"[SideHUD] v{TrayHost.GetAppVersion()} listening on http://0.0.0.0:{listenPort}");
+Console.WriteLine($"[SideCockpit] v{TrayHost.GetAppVersion()} listening on http://0.0.0.0:{listenPort}");
 foreach (var ip in GetLanIpAddresses())
-    Console.WriteLine($"[SideHUD] Client URL: http://{ip}:{listenPort}");
+    Console.WriteLine($"[SideCockpit] Client URL: http://{ip}:{listenPort}");
 
 try
 {
@@ -1504,8 +1504,8 @@ catch (Exception ex) when (enableTray && IsPortInUseException(ex))
     {
         Application.EnableVisualStyles();
         MessageBox.Show(
-            $"ポート {listenPort} が他のアプリで使用中のため SideHUD を起動できませんでした。\n\n別の SideHUD がすでに動いているか確認するか、data\\config.json の \"port\" を別の番号（例: 5124）に変更してから再度起動してください。",
-            "SideHUD — ポート競合",
+            $"ポート {listenPort} が他のアプリで使用中のため SideCockpit を起動できませんでした。\n\n別の SideCockpit がすでに動いているか確認するか、data\\config.json の \"port\" を別の番号（例: 5124）に変更してから再度起動してください。",
+            "SideCockpit — ポート競合",
             MessageBoxButtons.OK,
             MessageBoxIcon.Error);
     }

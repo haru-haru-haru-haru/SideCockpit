@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SideHUD — ゲームを止めずに操る、デスクサイドのリアル HUD</title>
+    <title>SideCockpit — ゲームを止めずに操る、デスクサイドのリアル HUD</title>
     <meta
       name="description"
-      content="SideHUD（サイドハッド）は、iPad やサブモニターを手元のリアル HUD にする Windows ゲーマー向け外部ダッシュボード。Discord / PTB・音量ミキサー・OBS・PC ステータス・タイマーをゲームを止めずに制御。"
+      content="SideCockpit（サイドコックピット）は、iPad やサブモニターを手元のリアル HUD にする Windows ゲーマー向け外部ダッシュボード。Discord / PTB・音量ミキサー・OBS・PC ステータス・タイマーをゲームを止めずに制御。"
     />
     <meta name="theme-color" content="#04060A" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
@@ -26,11 +26,11 @@
     <!-- Floating Glass Header -->
     <header class="site-header" id="site-header">
       <div class="container header-inner">
-        <a href="#top" class="brand" aria-label="SideHUD ホーム">
+        <a href="#top" class="brand" aria-label="SideCockpit ホーム">
           <span class="brand-icon-wrap">
             <img src="./favicon.svg" alt="" width="24" height="24" class="brand-icon" />
           </span>
-          <span class="brand-name">SideHUD</span>
+          <span class="brand-name">SideCockpit</span>
           <span class="badge-oss mono">FREE / OSS</span>
         </a>
 
@@ -68,7 +68,7 @@
             </h1>
 
             <p class="hero-sub">
-              <strong>SideHUD（サイドハッド）</strong>は PC ゲーマー向けの外部コントロールコックピット。手元の iPad やサブモニターから
+              <strong>SideCockpit（サイドコックピット）</strong>は PC ゲーマー向けの外部コントロールコックピット。手元の iPad やサブモニターから
               Discord（通常版 / PTB デュアル対応）・音量ミキサー・PC ステータス・OBS 録画を Alt+Tab なしで即座に制御できます。
             </p>
 
@@ -88,7 +88,7 @@
                 </span>
                 <span class="btn-dl-text">
                   <strong>Windows 用インストーラー (.exe) を無料ダウンロード</strong>
-                  <small id="exe-meta" class="mono">SideHUD-Setup-v1.0.0-win-x64.exe ・ 84.0 MB</small>
+                  <small id="exe-meta" class="mono">SideCockpit-Setup-v1.0.0-win-x64.exe ・ 84.0 MB</small>
                 </span>
               </a>
 
@@ -151,7 +151,7 @@
               <span>実際に触って操作できます</span>
             </div>
 
-            <div class="ipad-chassis" id="ipad-chassis" aria-label="SideHUD インタラクティブ iPad デモ">
+            <div class="ipad-chassis" id="ipad-chassis" aria-label="SideCockpit インタラクティブ iPad デモ">
               <!-- Side buttons accent -->
               <span class="ipad-btn-power" aria-hidden="true"></span>
               <span class="ipad-btn-vol ipad-btn-vol-1" aria-hidden="true"></span>
@@ -169,7 +169,7 @@
                   <div class="hud-topbar">
                     <div class="hud-brand-mini">
                       <img src="./favicon.svg" alt="" width="15" height="15" />
-                      <span>SideHUD</span>
+                      <span>SideCockpit</span>
                     </div>
                     <div class="hud-meta-mini mono">
                       <span class="hud-ping"><i class="dot dot-green"></i> 1ms</span>
@@ -477,7 +477,7 @@
                 </span>
               </div>
               <h3>Windows で <code>.exe</code> を実行</h3>
-              <p>ダウンロードした <code>SideHUD-Setup-win-x64.exe</code> を開き「インストール」をクリック。ファイアウォール許可と起動設定まで自動で行われます。</p>
+              <p>ダウンロードした <code>SideCockpit-Setup-win-x64.exe</code> を開き「インストール」をクリック。ファイアウォール許可と起動設定まで自動で行われます。</p>
             </article>
 
             <article class="step-card spotlight-card reveal reveal-delay-1">
@@ -533,7 +533,7 @@
                 <h3>「Windows によって PC が保護されました」と表示された場合</h3>
               </div>
               <p>
-                SideHUD は個人開発の無料オープンソースソフトウェアであり、有料の EV コード署名証明書を付与していないため、初回起動時に Microsoft Defender SmartScreen の確認画面が出る場合があります。
+                SideCockpit は個人開発の無料オープンソースソフトウェアであり、有料の EV コード署名証明書を付与していないため、初回起動時に Microsoft Defender SmartScreen の確認画面が出る場合があります。
               </p>
               <ol class="safety-steps">
                 <li>青い警告画面左下の <strong>「詳細情報」</strong> をクリックします。</li>
@@ -570,7 +570,7 @@
                     <span class="copy-label">コピー</span>
                   </button>
                 </div>
-                <pre class="terminal-code"><code id="verify-cmd-text"><span class="prompt-sign">$</span> certutil -hashfile SideHUD-Setup-v<span class="ver-inline">1.0.0</span>-win-x64.exe SHA256</code></pre>
+                <pre class="terminal-code"><code id="verify-cmd-text"><span class="prompt-sign">$</span> certutil -hashfile SideCockpit-Setup-v<span class="ver-inline">1.0.0</span>-win-x64.exe SHA256</code></pre>
               </div>
               <p class="muted-note">※ 出力されたハッシュ値が本ページ上部の SHA-256 と一致すれば完全一致です。</p>
             </article>
@@ -593,7 +593,7 @@
               </div>
               <div id="release-notes-body" class="release-notes-body">
                 <ul>
-                  <li>ブランド刷新：SideHUD（サイドハッド）正式リリース &amp; 専用アイコン適用</li>
+                  <li>ブランド刷新：SideCockpit（サイドコックピット）正式リリース &amp; 専用アイコン適用</li>
                   <li>セットアップウィザード：iPad 接続 → OBS → Discord を順番に設定可能</li>
                   <li>Discord 通常版のみ / PTB デュアル併用モード切替 &amp; RPC 認証フロー改善</li>
                   <li>Windows GUI インストーラー (.exe) ＆ GitHub Releases 自動アップデート搭載</li>
@@ -640,7 +640,7 @@
                 </button>
                 <div class="acc-panel">
                   <div class="acc-panel-inner">
-                    <p>スタートメニューの「SideHUD (管理者・おすすめ)」またはアプリ内の「管理者権限で再起動」から起動すると温度センサー取得と通信許可が自動で行われます。</p>
+                    <p>スタートメニューの「SideCockpit (管理者・おすすめ)」またはアプリ内の「管理者権限で再起動」から起動すると温度センサー取得と通信許可が自動で行われます。</p>
                   </div>
                 </div>
               </div>
@@ -666,12 +666,12 @@
       <div class="container footer-inner">
         <div class="footer-brand">
           <img src="./favicon.svg" alt="" width="18" height="18" />
-          <span>SideHUD — Gamer Cockpit Controller for Windows, iPad &amp; Sub-Monitors</span>
+          <span>SideCockpit — Gamer Cockpit Controller for Windows, iPad &amp; Sub-Monitors</span>
         </div>
         <div class="footer-links mono">
           <span>Created by <a href="https://github.com/haru-haru-haru-haru" target="_blank" rel="noopener noreferrer" class="footer-author">haru</a></span>
-          <a href="https://github.com/haru-haru-haru-haru/SideHUD" target="_blank" rel="noopener noreferrer">GitHub</a>
-          <a href="https://github.com/haru-haru-haru-haru/SideHUD/blob/main/docs/PRIVACY_POLICY.md" target="_blank" rel="noopener noreferrer">Privacy</a>
+          <a href="https://github.com/haru-haru-haru-haru/SideCockpit" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://github.com/haru-haru-haru-haru/SideCockpit/blob/main/docs/PRIVACY_POLICY.md" target="_blank" rel="noopener noreferrer">Privacy</a>
           <span>MIT License</span>
         </div>
       </div>
@@ -686,7 +686,7 @@
         </p>
         <ol>
           <li>GitHub リポジトリを作成してこのコード（<code>website/</code>・<code>.github/workflows/deploy-pages.yml</code>）を push する</li>
-          <li>リポジトリの <strong>Releases</strong> に <code>SideHUD-Setup-v1.0.0-win-x64.exe</code> と <code>.zip</code> をアップロードする</li>
+          <li>リポジトリの <strong>Releases</strong> に <code>SideCockpit-Setup-v1.0.0-win-x64.exe</code> と <code>.zip</code> をアップロードする</li>
           <li>GitHub リポジトリの <strong>Settings → Pages → Source: GitHub Actions</strong> を選択して公開完了（外部サイトで使う場合は <code>website/config.js</code> に <code>githubRepo</code> を記入）</li>
         </ol>
         <div class="modal-actions">

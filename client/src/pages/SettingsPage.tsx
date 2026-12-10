@@ -1353,7 +1353,7 @@ function doGet(e) {
           <div className="card-header" style={{ marginBottom: 0 }}>
             <div className="card-title">
               <QrCode size={16} color="var(--accent-primary)" />
-              <span>SideHUD クイックセットアップ（3ステップ）</span>
+              <span>SideCockpit クイックセットアップ（3ステップ）</span>
             </div>
             {onDismissSetupGuide && (
               <button type="button" className="ghost-btn" onClick={onDismissSetupGuide}>
@@ -1490,7 +1490,7 @@ function doGet(e) {
             <ol style={{ margin: 0, paddingLeft: 20, fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.7 }}>
               <li>初回のみPCで管理者起動（またはトレイ右クリック →「ファイアウォール許可」）してポート {serverInfo.port} を許可します。</li>
               <li>iPadのSafariで上記URL（またはQRコード）を開き、右上の<strong>共有ボタン（□↑）→「ホーム画面に追加」</strong>をタップします。</li>
-              <li>ホーム画面の「SideHUD」アイコンから起動すると、アドレスバーなしの横画面フルスクリーンで使えます。</li>
+              <li>ホーム画面の「SideCockpit」アイコンから起動すると、アドレスバーなしの横画面フルスクリーンで使えます。</li>
             </ol>
           </div>
         </div>
@@ -2915,7 +2915,7 @@ function doGet(e) {
         )}
 
         <p style={{ margin: '0 0 12px', fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-          PCが電源OFFのときはSideHUDサーバーも停止するため、iPadから起動するには <strong>Apple標準「ショートカット」アプリ</strong>（または無料WoLアプリ「Wake Me Up」等）に下のMACアドレス（UDP ポート 9）を登録し、起動URLを保存しておきます。PCオフライン時に上部の <strong>「PCを起動する」</strong> を押すと起動待機モードに入り、PC が立ち上がり次第自動で復帰します。
+          PCが電源OFFのときはSideCockpitサーバーも停止するため、iPadから起動するには <strong>Apple標準「ショートカット」アプリ</strong>（または無料WoLアプリ「Wake Me Up」等）に下のMACアドレス（UDP ポート 9）を登録し、起動URLを保存しておきます。PCオフライン時に上部の <strong>「PCを起動する」</strong> を押すと起動待機モードに入り、PC が立ち上がり次第自動で復帰します。
         </p>
 
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
@@ -3026,7 +3026,7 @@ function doGet(e) {
         <div className="card-header" style={{ marginBottom: 0 }}>
           <div className="card-title">
             <Info size={16} color="var(--text-secondary)" />
-            <span>SideHUD アプリ情報</span>
+            <span>SideCockpit アプリ情報</span>
           </div>
           <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--accent-primary)', fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}>
             v{serverInfo.version ?? '1.0.0'}

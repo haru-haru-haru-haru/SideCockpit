@@ -17,7 +17,7 @@ namespace PCDeckSetup
     {
         public string InstallDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "SideHUD");
+            "SideCockpit");
         public bool CreateDesktopShortcut = true;
         public bool CreateStartMenu = true;
         public bool ConfigureFirewall = true;
@@ -29,7 +29,7 @@ namespace PCDeckSetup
 
     internal static class InstallerEngine
     {
-        private const string UninstallRegKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\SideHUD";
+        private const string UninstallRegKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\SideCockpit";
 
         public static string GetVersionString()
         {
@@ -46,7 +46,7 @@ namespace PCDeckSetup
                 throw new InvalidOperationException("インストール先フォルダを指定してください。");
             }
 
-            reportProgress(5, "実行中の SideHUD を確認しています...");
+            reportProgress(5, "実行中の SideCockpit を確認しています...");
             StopRunningServer();
 
             string tempRoot = Path.Combine(Path.GetTempPath(), "PCDeck-Setup-" + Guid.NewGuid().ToString("N"));
@@ -76,15 +76,15 @@ namespace PCDeckSetup
                 string sourceRoot = FindExtractedRoot(extractDir);
                 if (string.IsNullOrEmpty(sourceRoot))
                 {
-                    throw new InvalidOperationException("パッケージ内に SideHUD.exe が見つかりません。");
+                    throw new InvalidOperationException("パッケージ内に SideCockpit.exe が見つかりません。");
                 }
 
                 reportProgress(55, "インストール先へ配置しています...");
                 Directory.CreateDirectory(installDir);
                 CopyDirectoryPreservingUserData(sourceRoot, installDir);
 
-                string installedExe = File.Exists(Path.Combine(installDir, "SideHUD.exe"))
-                    ? Path.Combine(installDir, "SideHUD.exe")
+                string installedExe = File.Exists(Path.Combine(installDir, "SideCockpit.exe"))
+                    ? Path.Combine(installDir, "SideCockpit.exe")
                     : Path.Combine(installDir, "IpadPcServer.exe");
 
                 if (opts.CreateStartMenu || opts.CreateDesktopShortcut)
@@ -129,7 +129,7 @@ namespace PCDeckSetup
 
         private static void StopRunningServer()
         {
-            string[] names = new[] { "SideHUD", "IpadPcServer" };
+            string[] names = new[] { "SideCockpit", "IpadPcServer" };
             foreach (string procName in names)
             {
                 try
@@ -160,14 +160,14 @@ namespace PCDeckSetup
 
         private static string FindExtractedRoot(string extractDir)
         {
-            if (File.Exists(Path.Combine(extractDir, "SideHUD.exe")) ||
+            if (File.Exists(Path.Combine(extractDir, "SideCockpit.exe")) ||
                 File.Exists(Path.Combine(extractDir, "IpadPcServer.exe")))
             {
                 return extractDir;
             }
             foreach (string sub in Directory.GetDirectories(extractDir))
             {
-                if (File.Exists(Path.Combine(sub, "SideHUD.exe")) ||
+                if (File.Exists(Path.Combine(sub, "SideCockpit.exe")) ||
                     File.Exists(Path.Combine(sub, "IpadPcServer.exe")))
                 {
                     return sub;
@@ -235,38 +235,38 @@ namespace PCDeckSetup
             {
                 string startMenuDir = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.Programs),
-                    "SideHUD");
+                    "SideCockpit");
                 Directory.CreateDirectory(startMenuDir);
 
-                dynamic sc1 = shell.CreateShortcut(Path.Combine(startMenuDir, "SideHUD.lnk"));
+                dynamic sc1 = shell.CreateShortcut(Path.Combine(startMenuDir, "SideCockpit.lnk"));
                 sc1.TargetPath = installedExe;
                 sc1.WorkingDirectory = installDir;
                 sc1.IconLocation = installedExe + ",0";
-                sc1.Description = "SideHUD — ゲーミングコックピット HUD";
+                sc1.Description = "SideCockpit — ゲーミングコックピット HUD";
                 sc1.Save();
 
-                string adminBat = File.Exists(Path.Combine(installDir, "start-sidehud-admin.bat"))
-                    ? Path.Combine(installDir, "start-sidehud-admin.bat")
+                string adminBat = File.Exists(Path.Combine(installDir, "start-sidecockpit-admin.bat"))
+                    ? Path.Combine(installDir, "start-sidecockpit-admin.bat")
                     : Path.Combine(installDir, "start-pc-deck-admin.bat");
                 if (File.Exists(adminBat))
                 {
-                    dynamic sc2 = shell.CreateShortcut(Path.Combine(startMenuDir, "SideHUD (管理者・おすすめ).lnk"));
+                    dynamic sc2 = shell.CreateShortcut(Path.Combine(startMenuDir, "SideCockpit (管理者・おすすめ).lnk"));
                     sc2.TargetPath = adminBat;
                     sc2.WorkingDirectory = installDir;
                     sc2.IconLocation = installedExe + ",0";
                     sc2.WindowStyle = 7;
-                    sc2.Description = "SideHUD を管理者権限で起動（CPU温度表示・通信自動許可）";
+                    sc2.Description = "SideCockpit を管理者権限で起動（CPU温度表示・通信自動許可）";
                     sc2.Save();
                 }
 
                 string uninstallPs = Path.Combine(installDir, "scripts", "uninstall-pc-deck.ps1");
                 if (File.Exists(uninstallPs))
                 {
-                    dynamic sc3 = shell.CreateShortcut(Path.Combine(startMenuDir, "SideHUD をアンインストール.lnk"));
+                    dynamic sc3 = shell.CreateShortcut(Path.Combine(startMenuDir, "SideCockpit をアンインストール.lnk"));
                     sc3.TargetPath = "powershell.exe";
                     sc3.Arguments = "-ExecutionPolicy Bypass -File \"" + uninstallPs + "\"";
                     sc3.WorkingDirectory = installDir;
-                    sc3.Description = "SideHUD をアンインストール";
+                    sc3.Description = "SideCockpit をアンインストール";
                     sc3.Save();
                 }
             }
@@ -276,11 +276,11 @@ namespace PCDeckSetup
                 string desktopDir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
                 if (!string.IsNullOrEmpty(desktopDir) && Directory.Exists(desktopDir))
                 {
-                    dynamic dsc = shell.CreateShortcut(Path.Combine(desktopDir, "SideHUD.lnk"));
+                    dynamic dsc = shell.CreateShortcut(Path.Combine(desktopDir, "SideCockpit.lnk"));
                     dsc.TargetPath = installedExe;
                     dsc.WorkingDirectory = installDir;
                     dsc.IconLocation = installedExe + ",0";
-                    dsc.Description = "SideHUD — ゲーミングコックピット HUD";
+                    dsc.Description = "SideCockpit — ゲーミングコックピット HUD";
                     dsc.Save();
                 }
             }
@@ -294,9 +294,9 @@ namespace PCDeckSetup
                 using (RegistryKey key = Registry.CurrentUser.CreateSubKey(UninstallRegKey))
                 {
                     if (key == null) return;
-                    key.SetValue("DisplayName", "SideHUD — ゲーミングコックピット HUD");
+                    key.SetValue("DisplayName", "SideCockpit — ゲーミングコックピット HUD");
                     key.SetValue("DisplayVersion", version);
-                    key.SetValue("Publisher", "SideHUD");
+                    key.SetValue("Publisher", "SideCockpit");
                     key.SetValue("DisplayIcon", installedExe + ",0");
                     key.SetValue("InstallLocation", installDir);
                     key.SetValue("UninstallString", "powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"" + uninstallPs + "\"");
@@ -376,8 +376,8 @@ namespace PCDeckSetup
         {
             try
             {
-                string adminBat = File.Exists(Path.Combine(installDir, "start-sidehud-admin.bat"))
-                    ? Path.Combine(installDir, "start-sidehud-admin.bat")
+                string adminBat = File.Exists(Path.Combine(installDir, "start-sidecockpit-admin.bat"))
+                    ? Path.Combine(installDir, "start-sidecockpit-admin.bat")
                     : Path.Combine(installDir, "start-pc-deck-admin.bat");
                 if (preferAdmin && File.Exists(adminBat))
                 {
@@ -422,7 +422,7 @@ namespace PCDeckSetup
         {
             string ver = InstallerEngine.GetVersionString();
 
-            Text = "SideHUD v" + ver + " セットアップ";
+            Text = "SideCockpit v" + ver + " セットアップ";
             ClientSize = new Size(560, 445);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
@@ -456,7 +456,7 @@ namespace PCDeckSetup
                 Top = 12,
                 Width = 480,
                 Height = 26,
-                Text = "SideHUD — ゲーミングコックピット HUD",
+                Text = "SideCockpit — ゲーミングコックピット HUD",
                 Font = new Font("Yu Gothic UI", 13.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(249, 250, 251)
             };
@@ -497,7 +497,7 @@ namespace PCDeckSetup
                 BorderStyle = BorderStyle.FixedSingle,
                 Text = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "SideHUD")
+                    "SideCockpit")
             };
             Controls.Add(_dirBox);
 
@@ -542,7 +542,7 @@ namespace PCDeckSetup
             _chkStartMenu = MakeCheck("スタートメニューに登録する", 16, 42, true);
             _chkFirewall = MakeCheck("Windows ファイアウォール通信（TCP 5123）を許可（おすすめ・要UAC）", 16, 70, true);
             _chkAutoStart = MakeCheck("Windows 起動時に自動起動（管理者・UACなし・おすすめ）", 16, 98, true);
-            _chkLaunch = MakeCheck("インストール完了後に SideHUD を起動し、設定ウィザードを開く", 16, 126, true);
+            _chkLaunch = MakeCheck("インストール完了後に SideCockpit を起動し、設定ウィザードを開く", 16, 126, true);
 
             optPanel.Controls.Add(_chkDesktop);
             optPanel.Controls.Add(_chkStartMenu);
@@ -672,8 +672,8 @@ namespace PCDeckSetup
                         _statusLabel.ForeColor = Color.FromArgb(52, 211, 153);
                         MessageBox.Show(
                             this,
-                            "SideHUD のインストールが完了しました！\n\n「OK」を押すとウィザードを閉じます。",
-                            "SideHUD セットアップ完了",
+                            "SideCockpit のインストールが完了しました！\n\n「OK」を押すとウィザードを閉じます。",
+                            "SideCockpit セットアップ完了",
                             MessageBoxButtons.OK,
                             MessageBoxIcon.Information);
                         Close();

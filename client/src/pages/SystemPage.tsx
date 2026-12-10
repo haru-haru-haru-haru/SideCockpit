@@ -30,7 +30,7 @@ const PROTECTED_PROC_SET = new Set([
   'audiodg',
   'spoolsv',
   'explorer',
-  'sidehud',
+  'sidecockpit',
   'ipadpcserver'
 ]);
 

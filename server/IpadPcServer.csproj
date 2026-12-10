@@ -9,13 +9,13 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>IpadPcServer</RootNamespace>
-    <AssemblyName>SideHUD</AssemblyName>
+    <AssemblyName>SideCockpit</AssemblyName>
     <Version>1.0.0</Version>
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
     <FileVersion>1.0.0.0</FileVersion>
-    <Product>SideHUD</Product>
-    <Company>SideHUD</Company>
-    <Description>SideHUD — PC Gamer External Control Cockpit (Discord, Audio, OBS, Status, Timer)</Description>
+    <Product>SideCockpit</Product>
+    <Company>SideCockpit</Company>
+    <Description>SideCockpit — PC Gamer External Control Cockpit (Discord, Audio, OBS, Status, Timer)</Description>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>

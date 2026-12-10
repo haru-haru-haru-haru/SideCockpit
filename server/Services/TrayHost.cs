@@ -10,12 +10,12 @@ namespace IpadPcServer.Services;
 
 /// <summary>
 /// Hosts a native Windows System Tray icon (NotifyIcon) on a dedicated STA UI thread so
-/// SideHUD runs silently in the background without a console window.
+/// SideCockpit runs silently in the background without a console window.
 /// </summary>
 public static class TrayHost
 {
     private const string RunRegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string RunValueName = "SideHUDServer";
+    private const string RunValueName = "SideCockpitServer";
     private static NotifyIcon? _activeNotifyIcon;
     private static ContextMenuStrip? _activeMenu;
 
@@ -38,8 +38,8 @@ public static class TrayHost
                 string appVer = GetAppVersion();
 
                 var titleItem = new ToolStripMenuItem(isAdmin
-                    ? $"SideHUD v{appVer} (管理者・実行中)"
-                    : $"SideHUD v{appVer} (実行中)")
+                    ? $"SideCockpit v{appVer} (管理者・実行中)"
+                    : $"SideCockpit v{appVer} (実行中)")
                 {
                     Enabled = false
                 };
@@ -94,7 +94,7 @@ public static class TrayHost
                                 adminAutoStartItem.Checked = StartupWolService.IsAdminTaskStartupEnabled();
                                 normalAutoStartItem.Checked = StartupWolService.IsRegistryStartupEnabled();
                             });
-                            notifyIconRef?.ShowBalloonTip(3500, "SideHUD", msg, ok ? ToolTipIcon.Info : ToolTipIcon.Warning);
+                            notifyIconRef?.ShowBalloonTip(3500, "SideCockpit", msg, ok ? ToolTipIcon.Info : ToolTipIcon.Warning);
                         }
                         catch { }
                     });
@@ -124,14 +124,14 @@ public static class TrayHost
 
                 menu.Items.Add(new ToolStripSeparator());
 
-                var exitItem = new ToolStripMenuItem("SideHUD を終了");
+                var exitItem = new ToolStripMenuItem("SideCockpit を終了");
                 exitItem.Click += (_, _) => lifetime.StopApplication();
                 menu.Items.Add(exitItem);
 
                 using var notifyIcon = new NotifyIcon
                 {
                     Icon = icon,
-                    Text = $"SideHUD v{appVer} — PC コックピット HUD (:{port})",
+                    Text = $"SideCockpit v{appVer} — PC コックピット HUD (:{port})",
                     ContextMenuStrip = menu,
                     Visible = true
                 };
@@ -147,7 +147,7 @@ public static class TrayHost
                     OpenUrl($"http://localhost:{port}/?setup=1");
                     notifyIcon.ShowBalloonTip(
                         5000,
-                        "SideHUD 初回セットアップ",
+                        "SideCockpit 初回セットアップ",
                         "ブラウザが開きました。iPad の QR 接続や OBS・Discord を順に設定できます！",
                         ToolTipIcon.Info);
                 }
@@ -155,7 +155,7 @@ public static class TrayHost
                 {
                     notifyIcon.ShowBalloonTip(
                         2600,
-                        $"SideHUD v{appVer}",
+                        $"SideCockpit v{appVer}",
                         "タスクトレイで起動しました。クリックでダッシュボードを開きます。",
                         ToolTipIcon.Info);
                 }
@@ -292,7 +292,7 @@ public static class TrayHost
         }
     }
 
-    public static string GetFirewallRuleName(int port) => $"SideHUD Controller (TCP {port})";
+    public static string GetFirewallRuleName(int port) => $"SideCockpit Controller (TCP {port})";
 
     /// <summary>
     /// Silently ensures the inbound Windows Firewall allow rule exists (and removes auto-generated Block rules) when running elevated.
@@ -357,15 +357,15 @@ public static class TrayHost
             {
                 notifyIcon?.ShowBalloonTip(
                     3500,
-                    "SideHUD",
+                    "SideCockpit",
                     $"Windows ファイアウォールでポート {port} を許可しました。iPad から接続できます。",
                     ToolTipIcon.Info);
             }
             else
             {
                 MessageBox.Show(
-                    $"ファイアウォール設定を完了できませんでした（終了コード: {exitCode}）。\n管理者権限で SideHUD を再起動するか、scripts\\setup-firewall.ps1 を実行してください。",
-                    "SideHUD",
+                    $"ファイアウォール設定を完了できませんでした（終了コード: {exitCode}）。\n管理者権限で SideCockpit を再起動するか、scripts\\setup-firewall.ps1 を実行してください。",
+                    "SideCockpit",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning);
             }
