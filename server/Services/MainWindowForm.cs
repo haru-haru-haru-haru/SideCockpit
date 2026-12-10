@@ -132,10 +132,24 @@ public sealed class MainWindowForm : Form
             };
 
             _initialized = true;
-            _webView.CoreWebView2.Navigate(_pendingUrl);
+            await WaitForLocalServerReadyAsync();
+            if (!IsDisposed && _webView.CoreWebView2 is not null)
+            {
+                _webView.CoreWebView2.Navigate(_pendingUrl);
+            }
         }
-        catch
+        catch (Exception ex)
         {
+            try
+            {
+                string logDir = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "SideCockpit");
+                Directory.CreateDirectory(logDir);
+                File.WriteAllText(Path.Combine(logDir, "webview2-error.log"), $"{DateTimeOffset.Now:O}\n{ex}");
+            }
+            catch { }
+
             // Fallback to default browser if WebView2 runtime is unavailable
             try
             {
@@ -147,6 +161,23 @@ public sealed class MainWindowForm : Form
         finally
         {
             _initializing = false;
+        }
+    }
+
+    private async Task WaitForLocalServerReadyAsync()
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromMilliseconds(400) };
+        string probeUrl = $"http://localhost:{_port}/";
+        for (int i = 0; i < 20; i++)
+        {
+            if (IsDisposed) return;
+            try
+            {
+                using var res = await http.GetAsync(probeUrl);
+                if ((int)res.StatusCode < 500) return;
+            }
+            catch { }
+            await Task.Delay(150);
         }
     }
 

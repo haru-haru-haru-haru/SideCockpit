@@ -17,6 +17,7 @@
     <Company>SideCockpit</Company>
     <Description>SideCockpit — PC Gamer External Control Cockpit (Discord, Audio, OBS, Status, Timer)</Description>
     <ApplicationIcon>app.ico</ApplicationIcon>
+    <WebView2LoaderPreference>Static</WebView2LoaderPreference>
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
     <RetainVMGarbageCollection>false</RetainVMGarbageCollection>
