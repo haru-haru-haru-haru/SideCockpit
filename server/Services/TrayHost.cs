@@ -46,6 +46,15 @@ public static class TrayHost
                 menu.Items.Add(titleItem);
                 menu.Items.Add(new ToolStripSeparator());
 
+                using var mainWindow = new MainWindowForm(port, icon, OpenUrl);
+
+                var showWindowItem = new ToolStripMenuItem("SideCockpit ウィンドウを開く")
+                {
+                    Font = new Font(menu.Font, FontStyle.Bold)
+                };
+                showWindowItem.Click += (_, _) => mainWindow.ShowAndNavigate();
+                menu.Items.Add(showWindowItem);
+
                 var openItem = new ToolStripMenuItem($"ブラウザで開く (localhost:{port})");
                 openItem.Click += (_, _) => OpenUrl($"http://localhost:{port}");
                 menu.Items.Add(openItem);
@@ -139,24 +148,27 @@ public static class TrayHost
                 _activeNotifyIcon = notifyIcon;
                 _activeMenu = menu;
 
-                notifyIcon.DoubleClick += (_, _) => OpenUrl($"http://localhost:{port}");
-                notifyIcon.BalloonTipClicked += (_, _) => OpenUrl($"http://localhost:{port}/?setup=1");
+                notifyIcon.MouseClick += (_, e) =>
+                {
+                    if (e.Button == MouseButtons.Left)
+                    {
+                        mainWindow.ShowAndNavigate();
+                    }
+                };
+                notifyIcon.DoubleClick += (_, _) => mainWindow.ShowAndNavigate();
+                notifyIcon.BalloonTipClicked += (_, _) => mainWindow.ShowAndNavigate($"http://localhost:{port}/?setup=1");
+
+                string initialUrl = isFirstRun
+                    ? $"http://localhost:{port}/?setup=1"
+                    : $"http://localhost:{port}/";
+                mainWindow.ShowAndNavigate(initialUrl);
 
                 if (isFirstRun)
                 {
-                    OpenUrl($"http://localhost:{port}/?setup=1");
                     notifyIcon.ShowBalloonTip(
                         5000,
                         "SideCockpit 初回セットアップ",
-                        "ブラウザが開きました。iPad の QR 接続や OBS・Discord を順に設定できます！",
-                        ToolTipIcon.Info);
-                }
-                else
-                {
-                    notifyIcon.ShowBalloonTip(
-                        2600,
-                        $"SideCockpit v{appVer}",
-                        "タスクトレイで起動しました。クリックでダッシュボードを開きます。",
+                        "ウィンドウが開きました。iPad の QR 接続や OBS・Discord を順に設定できます！",
                         ToolTipIcon.Info);
                 }
 
@@ -167,7 +179,19 @@ public static class TrayHost
                         _activeNotifyIcon = null;
                         _activeMenu = null;
                         notifyIcon.Visible = false;
-                        Application.ExitThread();
+                        if (!mainWindow.IsDisposed)
+                        {
+                            mainWindow.BeginInvoke(() =>
+                            {
+                                mainWindow.AllowClose = true;
+                                mainWindow.Close();
+                                Application.ExitThread();
+                            });
+                        }
+                        else
+                        {
+                            Application.ExitThread();
+                        }
                     }
                     catch { }
                 });
