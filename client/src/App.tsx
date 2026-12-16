@@ -66,6 +66,7 @@ class PageErrorBoundary extends React.Component<
 const WOL_URL_STORAGE_KEY = 'pcdeck_wol_trigger_url';
 const WOL_MODE_STORAGE_KEY = 'pcdeck_wol_trigger_mode'; // 'url' | 'webhook'
 const DISPLAY_SETTINGS_KEY = 'pcdeck_display_layout_v3';
+const THEME_STORAGE_KEY = 'sidecockpit_theme_mode';
 
 export interface DisplayLayoutPrefs {
   uiScale: number; // 70..115 (%)
@@ -118,6 +119,22 @@ export const App: React.FC = () => {
   const [settingsFocusNonce, setSettingsFocusNonce] = useState(0);
   const [showSetupGuide, setShowSetupGuide] = useState(false);
   const [setupWizardOpen, setSetupWizardOpen] = useState(false);
+  const [themeMode, setThemeMode] = useState<'dark' | 'light'>(() => {
+    try {
+      return localStorage.getItem(THEME_STORAGE_KEY) === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = themeMode;
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, themeMode);
+    } catch {
+      // ignore
+    }
+  }, [themeMode]);
   const autoOpenedWizardRef = React.useRef(false);
   const [displayPrefs, setDisplayPrefs] = useState<DisplayLayoutPrefs>(loadDisplayPrefs);
 
@@ -260,6 +277,8 @@ export const App: React.FC = () => {
         onToggleReplay={() => void dash.toggleObsReplay()}
         onToggleRecord={() => void dash.toggleObsRecord()}
         onOpenPower={() => setPowerOpen(true)}
+        themeMode={themeMode}
+        onToggleTheme={() => setThemeMode((prev) => (prev === 'dark' ? 'light' : 'dark'))}
         showSetupPill={dash.config.setupCompleted === false}
         onOpenSetupWizard={() => setSetupWizardOpen(true)}
       />

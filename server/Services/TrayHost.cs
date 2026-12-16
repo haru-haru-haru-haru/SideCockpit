@@ -16,8 +16,6 @@ public static class TrayHost
 {
     private const string RunRegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string RunValueName = "SideCockpitServer";
-    private static NotifyIcon? _activeNotifyIcon;
-    private static ContextMenuStrip? _activeMenu;
 
     public static void Start(
         IHostApplicationLifetime lifetime,
@@ -25,6 +23,7 @@ public static class TrayHost
         Func<string> getPrimaryLanUrl,
         bool isFirstRun = false)
     {
+        _ = getPrimaryLanUrl;
         var thread = new Thread(() =>
         {
             try
@@ -33,159 +32,26 @@ public static class TrayHost
                 Application.SetCompatibleTextRenderingDefault(false);
 
                 using var icon = CreateTrayIcon();
-                using var menu = new ContextMenuStrip();
-                bool isAdmin = IsAdministrator();
-                string appVer = GetAppVersion();
-
-                var titleItem = new ToolStripMenuItem(isAdmin
-                    ? $"SideCockpit v{appVer} (管理者・実行中)"
-                    : $"SideCockpit v{appVer} (実行中)")
-                {
-                    Enabled = false
-                };
-                menu.Items.Add(titleItem);
-                menu.Items.Add(new ToolStripSeparator());
-
-                using var mainWindow = new MainWindowForm(port, icon, OpenUrl);
-
-                var showWindowItem = new ToolStripMenuItem("SideCockpit ウィンドウを開く")
-                {
-                    Font = new Font(menu.Font, FontStyle.Bold)
-                };
-                showWindowItem.Click += (_, _) => mainWindow.ShowAndNavigate();
-                menu.Items.Add(showWindowItem);
-
-                var openItem = new ToolStripMenuItem($"ブラウザで開く (localhost:{port})");
-                openItem.Click += (_, _) => OpenUrl($"http://localhost:{port}");
-                menu.Items.Add(openItem);
-
-                var copyUrlItem = new ToolStripMenuItem("接続URLをコピー (iPad / サブ画面)");
-                copyUrlItem.Click += (_, _) =>
-                {
-                    try
-                    {
-                        string url = getPrimaryLanUrl();
-                        Clipboard.SetText(url);
-                    }
-                    catch { }
-                };
-                menu.Items.Add(copyUrlItem);
-
-                NotifyIcon? notifyIconRef = null;
-                var firewallItem = new ToolStripMenuItem($"ファイアウォール許可（TCP {port}）");
-                firewallItem.Click += (_, _) =>
-                {
-                    Task.Run(() => ConfigureFirewallInteractive(port, notifyIconRef));
-                };
-                menu.Items.Add(firewallItem);
-
-                menu.Items.Add(new ToolStripSeparator());
-
-                var adminAutoStartItem = new ToolStripMenuItem("Windows 起動時に自動起動（管理者・UACなし・おすすめ）")
-                {
-                    Checked = StartupWolService.IsAdminTaskStartupEnabled()
-                };
-                var normalAutoStartItem = new ToolStripMenuItem("Windows 起動時に自動起動（通常権限）")
-                {
-                    Checked = StartupWolService.IsRegistryStartupEnabled()
-                };
-
-                adminAutoStartItem.Click += (_, _) =>
-                {
-                    bool targetState = !adminAutoStartItem.Checked;
-                    Task.Run(() =>
-                    {
-                        var (ok, msg) = StartupWolService.SetAdminTaskStartup(targetState);
-                        try
-                        {
-                            menu.BeginInvoke(() =>
-                            {
-                                adminAutoStartItem.Checked = StartupWolService.IsAdminTaskStartupEnabled();
-                                normalAutoStartItem.Checked = StartupWolService.IsRegistryStartupEnabled();
-                            });
-                            notifyIconRef?.ShowBalloonTip(3500, "SideCockpit", msg, ok ? ToolTipIcon.Info : ToolTipIcon.Warning);
-                        }
-                        catch { }
-                    });
-                };
-
-                normalAutoStartItem.Click += (_, _) =>
-                {
-                    bool targetState = !normalAutoStartItem.Checked;
-                    if (targetState && StartupWolService.IsAdminTaskStartupEnabled())
-                    {
-                        _ = StartupWolService.SetAdminTaskStartup(false);
-                    }
-                    StartupWolService.SetRegistryStartup(targetState);
-                    adminAutoStartItem.Checked = StartupWolService.IsAdminTaskStartupEnabled();
-                    normalAutoStartItem.Checked = StartupWolService.IsRegistryStartupEnabled();
-                };
-
-                menu.Items.Add(adminAutoStartItem);
-                menu.Items.Add(normalAutoStartItem);
-
-                if (!isAdmin)
-                {
-                    var elevateItem = new ToolStripMenuItem("管理者権限で再起動（CPU温度表示）");
-                    elevateItem.Click += (_, _) => _ = RelaunchAsAdmin(lifetime);
-                    menu.Items.Add(elevateItem);
-                }
-
-                menu.Items.Add(new ToolStripSeparator());
-
-                var exitItem = new ToolStripMenuItem("SideCockpit を終了");
-                exitItem.Click += (_, _) => lifetime.StopApplication();
-                menu.Items.Add(exitItem);
-
-                using var notifyIcon = new NotifyIcon
-                {
-                    Icon = icon,
-                    Text = $"SideCockpit v{appVer} — PC コックピット HUD (:{port})",
-                    ContextMenuStrip = menu,
-                    Visible = true
-                };
-                notifyIconRef = notifyIcon;
-                _activeNotifyIcon = notifyIcon;
-                _activeMenu = menu;
-
-                notifyIcon.MouseClick += (_, e) =>
-                {
-                    if (e.Button == MouseButtons.Left)
-                    {
-                        mainWindow.ShowAndNavigate();
-                    }
-                };
-                notifyIcon.DoubleClick += (_, _) => mainWindow.ShowAndNavigate();
-                notifyIcon.BalloonTipClicked += (_, _) => mainWindow.ShowAndNavigate($"http://localhost:{port}/?setup=1");
-
                 string initialUrl = isFirstRun
                     ? $"http://localhost:{port}/?setup=1"
                     : $"http://localhost:{port}/";
-                mainWindow.ShowAndNavigate(initialUrl);
 
-                if (isFirstRun)
+                using var mainWindow = new MainWindowForm(port, icon, OpenUrl, initialUrl);
+                mainWindow.FormClosed += (_, _) =>
                 {
-                    notifyIcon.ShowBalloonTip(
-                        5000,
-                        "SideCockpit 初回セットアップ",
-                        "ウィンドウが開きました。iPad の QR 接続や OBS・Discord を順に設定できます！",
-                        ToolTipIcon.Info);
-                }
+                    try { lifetime.StopApplication(); } catch { }
+                };
 
                 using var stopReg = lifetime.ApplicationStopping.Register(() =>
                 {
                     try
                     {
-                        _activeNotifyIcon = null;
-                        _activeMenu = null;
-                        notifyIcon.Visible = false;
-                        if (!mainWindow.IsDisposed)
+                        if (!mainWindow.IsDisposed && mainWindow.IsHandleCreated)
                         {
                             mainWindow.BeginInvoke(() =>
                             {
                                 mainWindow.AllowClose = true;
                                 mainWindow.Close();
-                                Application.ExitThread();
                             });
                         }
                         else
@@ -196,16 +62,16 @@ public static class TrayHost
                     catch { }
                 });
 
-                Application.Run();
+                Application.Run(mainWindow);
             }
             catch
             {
-                // Gracefully ignore tray creation failure in headless/non-interactive sessions
+                // Gracefully ignore UI creation failure in headless/non-interactive sessions
             }
         })
         {
             IsBackground = true,
-            Name = "PCDeckTrayUI"
+            Name = "SideCockpitDesktopUI"
         };
 
         thread.SetApartmentState(ApartmentState.STA);
@@ -258,23 +124,38 @@ public static class TrayHost
         catch { return false; }
     }
 
-    public static void ShowBalloonNotification(string title, string message, ToolTipIcon icon = ToolTipIcon.Info, int timeoutMs = 4500)
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern IntPtr FindWindow(string? lpClassName, string? lpWindowName);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    public static bool BringExistingWindowToFront(int port)
     {
         try
         {
-            var ni = _activeNotifyIcon;
-            var menu = _activeMenu;
-            if (ni is null || menu is null || menu.IsDisposed) return;
-            menu.BeginInvoke(() =>
+            IntPtr hwnd = FindWindow(null, "SideCockpit");
+            if (hwnd != IntPtr.Zero)
             {
-                try
-                {
-                    ni.ShowBalloonTip(timeoutMs, title, message, icon);
-                }
-                catch { }
-            });
+                const int SwRestore = 9;
+                ShowWindow(hwnd, SwRestore);
+                SetForegroundWindow(hwnd);
+                return true;
+            }
         }
         catch { }
+
+        OpenUrl($"http://localhost:{port}/");
+        return false;
+    }
+
+    public static void ShowBalloonNotification(string title, string message, ToolTipIcon icon = ToolTipIcon.Info, int timeoutMs = 4500)
+    {
+        // System tray notifications are disabled; UI feedback is shown inside the app.
+        _ = (title, message, icon, timeoutMs);
     }
 
     public static (bool Ok, string Message) RelaunchAsAdmin(IHostApplicationLifetime lifetime)
@@ -424,7 +305,7 @@ public static class TrayHost
         return proc.ExitCode;
     }
 
-    private static void OpenUrl(string url)
+    public static void OpenUrl(string url)
     {
         try
         {

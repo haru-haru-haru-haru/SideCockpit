@@ -74,16 +74,7 @@ if (enableTray)
     if (!ownsSingleInstanceMutex)
     {
         singleInstanceMutex?.Dispose();
-        try
-        {
-            Application.EnableVisualStyles();
-            MessageBox.Show(
-                $"SideCockpit はすでに起動中です（ポート {listenPort}）。\n画面右下のタスクトレイをご確認ください。",
-                "SideCockpit",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information);
-        }
-        catch { }
+        TrayHost.BringExistingWindowToFront(listenPort);
         return;
     }
 }
@@ -1406,6 +1397,22 @@ app.MapPost("/api/system/relaunch-admin", (IHostApplicationLifetime lifetime) =>
 {
     var (ok, message) = TrayHost.RelaunchAsAdmin(lifetime);
     return Results.Ok(new { ok, message });
+});
+
+app.MapPost("/api/system/open-browser", () =>
+{
+    TrayHost.OpenUrl($"http://localhost:{listenPort}/");
+    return Results.Ok(new { ok = true, url = $"http://localhost:{listenPort}/" });
+});
+
+app.MapPost("/api/system/exit", (IHostApplicationLifetime lifetime) =>
+{
+    _ = Task.Run(async () =>
+    {
+        await Task.Delay(250);
+        lifetime.StopApplication();
+    });
+    return Results.Ok(new { ok = true, message = "SideCockpit を終了しています..." });
 });
 
 // Auto-update APIs (GitHub Releases)

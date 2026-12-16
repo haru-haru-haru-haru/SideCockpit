@@ -9,7 +9,6 @@ namespace IpadPcServer.Services;
 
 /// <summary>
 /// Native Windows desktop window hosting the SideCockpit Web UI via Microsoft Edge WebView2.
-/// Closing the window hides it to the system tray so iPad/sub-monitor connections stay alive.
 /// </summary>
 public sealed class MainWindowForm : Form
 {
@@ -28,11 +27,11 @@ public sealed class MainWindowForm : Form
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public bool AllowClose { get; set; }
 
-    public MainWindowForm(int port, Icon? appIcon, Action<string> fallbackOpenBrowser)
+    public MainWindowForm(int port, Icon? appIcon, Action<string> fallbackOpenBrowser, string? initialUrl = null)
     {
         _port = port;
         _fallbackOpenBrowser = fallbackOpenBrowser;
-        _pendingUrl = $"http://localhost:{port}/";
+        _pendingUrl = string.IsNullOrWhiteSpace(initialUrl) ? $"http://localhost:{port}/" : initialUrl;
 
         Text = "SideCockpit";
         StartPosition = FormStartPosition.CenterScreen;
@@ -53,14 +52,6 @@ public sealed class MainWindowForm : Form
 
         HandleCreated += (_, _) => ApplyDarkTitleBar();
         Shown += async (_, _) => await EnsureWebViewInitializedAsync();
-        FormClosing += (_, e) =>
-        {
-            if (!AllowClose && e.CloseReason == CloseReason.UserClosing)
-            {
-                e.Cancel = true;
-                Hide();
-            }
-        };
     }
 
     public void ShowAndNavigate(string? url = null)

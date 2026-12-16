@@ -3331,6 +3331,73 @@ function doGet(e) {
           </div>
         )}
       </section>
+
+      {/* App Window / Lifecycle Controls (formerly in System Tray) */}
+      <section className="card" style={{ padding: 18 }}>
+        <div className="section-title" style={{ marginBottom: 6 }}>
+          <Power size={15} color="#60a5fa" />
+          <span>アプリ操作</span>
+        </div>
+        <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 12 }}>
+          ブラウザでの表示、管理者権限での再起動、または SideCockpit の終了を行います。
+        </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            style={{ height: 36, fontSize: 12.5 }}
+            onClick={async () => {
+              try {
+                await fetch('/api/system/open-browser', { method: 'POST' });
+                onToast('success', 'ブラウザで SideCockpit を開きました');
+              } catch {
+                window.open(`http://localhost:${serverInfo.port}/`, '_blank');
+              }
+            }}
+          >
+            <ExternalLink size={14} />
+            <span>ブラウザで開く (localhost:{serverInfo.port})</span>
+          </button>
+
+          {!startupStatus?.isAdmin && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ height: 36, fontSize: 12.5 }}
+              onClick={async () => {
+                try {
+                  const res = await fetch('/api/system/relaunch-admin', { method: 'POST' });
+                  const data = await res.json();
+                  onToast(data.ok ? 'success' : 'warning', data.message || '管理者権限で再起動します...');
+                } catch {
+                  onToast('error', '管理者権限での再起動に失敗しました');
+                }
+              }}
+            >
+              <Shield size={14} />
+              <span>管理者権限で再起動（CPU温度表示）</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            className="btn btn-danger"
+            style={{ height: 36, fontSize: 12.5 }}
+            onClick={async () => {
+              if (!window.confirm('SideCockpit を終了しますか？')) return;
+              try {
+                await fetch('/api/system/exit', { method: 'POST' });
+                onToast('info', 'SideCockpit を終了しています...');
+              } catch {
+                onToast('error', '終了リクエストの送信に失敗しました');
+              }
+            }}
+          >
+            <Power size={14} />
+            <span>SideCockpit を終了</span>
+          </button>
+        </div>
+      </section>
       </>
       )}
       </div>

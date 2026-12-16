@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Coffee, Gamepad2, History, Menu, Power, Repeat, Sparkles, Sun, Timer } from 'lucide-react';
+import { Coffee, Gamepad2, History, Menu, Moon, Power, Repeat, Sparkles, Sun, Timer } from 'lucide-react';
 import type { AfkState, GameState, ObsSnapshot, PageId, TimerSnapshot } from '../types/protocol';
 import { formatTimerSeconds, getLiveTimerSeconds } from '../utils/timerFormat';
 
@@ -34,6 +34,8 @@ interface TopBarProps {
   onToggleReplay: () => void;
   onToggleRecord: () => void;
   onOpenPower: () => void;
+  themeMode: 'dark' | 'light';
+  onToggleTheme: () => void;
   showSetupPill?: boolean;
   onOpenSetupWizard?: () => void;
 }
@@ -63,6 +65,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   onToggleReplay,
   onToggleRecord,
   onOpenPower,
+  themeMode,
+  onToggleTheme,
   showSetupPill,
   onOpenSetupWizard
 }) => {
@@ -227,6 +231,17 @@ export const TopBar: React.FC<TopBarProps> = ({
             <span>初期設定</span>
           </button>
         )}
+
+        <button
+          className="header-pill"
+          onClick={onToggleTheme}
+          aria-label={themeMode === 'dark' ? 'ライトモードに切り替え' : 'ダークモードに切り替え'}
+          title={themeMode === 'dark' ? 'ライトモードに切り替え' : 'ダークモードに切り替え'}
+          style={{ padding: '0 10px' }}
+        >
+          {themeMode === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+          <span className="topbar-pill-label-opt">{themeMode === 'dark' ? 'ライト' : 'ダーク'}</span>
+        </button>
 
         <button className="power-btn" onClick={onOpenPower} aria-label="PC電源操作" title="PC電源操作">
           <Power size={17} />

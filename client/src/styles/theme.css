@@ -43,6 +43,59 @@
   --font-mono: 'JetBrains Mono', 'SF Mono', Consolas, ui-monospace, monospace;
 }
 
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --bg-root: #F1F5F9;
+  --bg-topbar: #FFFFFF;
+  --bg-card: #FFFFFF;
+  --bg-surface-1: #FFFFFF;
+  --bg-surface-2: #F1F5F9;
+  --bg-surface-3: #E2E8F0;
+  --bg-card-inner: #F8FAFC;
+  --bg-menu: #FFFFFF;
+  --bg-menu-hover: #F1F5F9;
+  --bg-tooltip: #0F172A;
+
+  --border-subtle: rgba(15, 23, 42, 0.09);
+  --border-hover: rgba(15, 23, 42, 0.2);
+  --border-menu: rgba(15, 23, 42, 0.12);
+
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --text-muted: #64748B;
+
+  --accent-primary: #2563EB;
+  --accent-blue: #2563EB;
+  --accent-muted: rgba(15, 23, 42, 0.07);
+  --accent-glow: 0 0 16px rgba(37, 99, 235, 0.2);
+  --shadow-soft: 0 4px 20px rgba(15, 23, 42, 0.08);
+}
+
+:root[data-theme='light'] .card,
+:root[data-theme='light'] .widget-card {
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 4px 12px rgba(15, 23, 42, 0.04);
+}
+
+:root[data-theme='light'] .topbar {
+  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.08);
+}
+
+:root[data-theme='light'] .text-input,
+:root[data-theme='light'] select.text-input {
+  background: #F8FAFC;
+  color: #0F172A;
+  border-color: rgba(15, 23, 42, 0.14);
+}
+
+:root[data-theme='light'] .btn-primary {
+  color: #FFFFFF;
+}
+
+:root[data-theme='light'] .btn-danger {
+  color: #FFFFFF;
+}
+
 *,
 *::before,
 *::after {
