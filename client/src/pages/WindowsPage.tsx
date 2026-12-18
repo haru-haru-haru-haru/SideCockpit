@@ -27,6 +27,7 @@ export const WindowsPage: React.FC<WindowsPageProps> = ({ onToast }) => {
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [menuState, setMenuState] = useState<{ x: number; y: number; win: WindowInfo } | null>(null);
+  const [confirmCloseHwnd, setConfirmCloseHwnd] = useState<string | null>(null);
 
   const fetchWindows = useCallback(async () => {
     try {
@@ -108,7 +109,7 @@ export const WindowsPage: React.FC<WindowsPageProps> = ({ onToast }) => {
               width: 40,
               height: 40,
               borderRadius: 12,
-              background: '#1F2430',
+              background: 'var(--bg-surface-2)',
               border: '1px solid var(--border-subtle)',
               display: 'flex',
               alignItems: 'center',
@@ -146,13 +147,36 @@ export const WindowsPage: React.FC<WindowsPageProps> = ({ onToast }) => {
           </div>
 
           <button
-            className="ghost-btn ghost-btn-icon danger"
-            style={{ width: 38, height: 38, flexShrink: 0 }}
-            onClick={() => void runAction('close', { hwnd: w.hwnd })}
-            title="ウィンドウを閉じる"
+            className={`ghost-btn ${confirmCloseHwnd === w.hwnd ? '' : 'ghost-btn-icon'} danger`}
+            style={
+              confirmCloseHwnd === w.hwnd
+                ? {
+                    height: 36,
+                    padding: '0 10px',
+                    flexShrink: 0,
+                    background: 'var(--accent-danger)',
+                    borderColor: 'var(--accent-danger)',
+                    color: '#FFFFFF',
+                    fontSize: 11.5,
+                    fontWeight: 700
+                  }
+                : { width: 38, height: 38, flexShrink: 0 }
+            }
+            onClick={() => {
+              if (confirmCloseHwnd === w.hwnd) {
+                setConfirmCloseHwnd(null);
+                void runAction('close', { hwnd: w.hwnd });
+              } else {
+                setConfirmCloseHwnd(w.hwnd);
+                window.setTimeout(() => {
+                  setConfirmCloseHwnd((prev) => (prev === w.hwnd ? null : prev));
+                }, 3500);
+              }
+            }}
+            title={confirmCloseHwnd === w.hwnd ? 'もう一度タップして閉じる' : 'ウィンドウを閉じる（誤操作防止のため2回タップ）'}
             aria-label={`${w.title} を閉じる`}
           >
-            <X size={15} />
+            {confirmCloseHwnd === w.hwnd ? '閉じる?' : <X size={15} />}
           </button>
         </div>
 
@@ -210,12 +234,12 @@ export const WindowsPage: React.FC<WindowsPageProps> = ({ onToast }) => {
         {/* Plump Touch Action Bar: [前面に表示] + [田 スナップ] + [⇄ モニター移動] */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <button
-            className="btn btn-primary"
+            className={`btn ${w.isForeground ? 'btn-primary' : 'btn-secondary'}`}
             style={{ flex: 1.2, height: 42, fontSize: 12, padding: '0 10px' }}
             onClick={() => void runAction('focus', { hwnd: w.hwnd }, true)}
           >
             <Eye size={14} />
-            <span>前面に表示</span>
+            <span>{w.isForeground ? '前面表示中' : '前面に表示'}</span>
           </button>
 
           <button

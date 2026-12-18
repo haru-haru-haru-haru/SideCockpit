@@ -118,6 +118,23 @@ export const SetupWizardModal: React.FC<SetupWizardModalProps> = ({
 
   useEffect(() => {
     if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        try {
+          window.localStorage.setItem('sidecockpit.setupWizardCompleted.v1', '1');
+        } catch {
+          // ignore
+        }
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
+  useEffect(() => {
+    if (!open) return;
     setStepIndex(0);
     void loadStartupStatus();
   }, [open]);
@@ -708,8 +725,13 @@ export const SetupWizardModal: React.FC<SetupWizardModalProps> = ({
 
               <div style={{ padding: 12, borderRadius: 12, background: 'var(--bg-surface-1)', border: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-primary)' }}>
-                  ショートカットキー設定（RPC 未設定でもミュート操作だけ先に使えます）
+                  ショートカットキー設定（任意：上の Discord 連携が済んでいれば設定不要）
                 </div>
+                <ol style={{ margin: 0, paddingLeft: 18, fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+                  <li>Discord アプリ左下の <strong>ユーザー設定（⚙）→ キー割り当て</strong> を開きます。</li>
+                  <li><strong>「キー割り当てを追加」</strong> → アクションで <strong>「ミュート切替」「スピーカーミュート切替」</strong> を選択します。</li>
+                  <li>下と同じキー（例: <code>F13</code> や <code>Ctrl+Shift+M</code>）を登録すると、未連携時でもショートカットで操作できます（設定画面からは「キー録音」ボタンで簡単に入力できます）。</li>
+                </ol>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 8 }}>
                   <div className="field-group">
                     <label className="field-label" htmlFor="wiz-dc-n-mute">通常版 ミュート</label>

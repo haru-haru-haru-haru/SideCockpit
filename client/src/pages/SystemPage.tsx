@@ -43,9 +43,9 @@ function loadStatusColor(pct: number, normal = 'var(--accent-primary)'): string 
 export const SystemPage: React.FC<SystemPageProps> = ({ system, onRelaunchAdmin, onToast }) => {
   const [killingPid, setKillingPid] = useState<number | null>(null);
   const [relaunching, setRelaunching] = useState(false);
-  const cpuTone = loadStatusColor(system.cpuPercent, '#3B82F6');
-  const gpuTone = loadStatusColor(system.gpuPercent, '#93C5FD');
-  const memTone = loadStatusColor(system.memoryPercent, 'rgba(243, 244, 246, 0.72)');
+  const cpuTone = loadStatusColor(system.cpuPercent, '#06B6D4');
+  const gpuTone = loadStatusColor(system.gpuPercent, '#10B981');
+  const memTone = loadStatusColor(system.memoryPercent, '#F59E0B');
 
   const handleKillProcess = async (pid: number, name: string) => {
     setKillingPid(pid);
@@ -309,7 +309,7 @@ export const SystemPage: React.FC<SystemPageProps> = ({ system, onRelaunchAdmin,
               GPU
             </span>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--text-secondary)' }}>
-              <span style={{ width: 8, height: 8, borderRadius: 9999, background: '#E5E7EB' }} />
+              <span style={{ width: 8, height: 8, borderRadius: 9999, background: memTone }} />
               メモリ
             </span>
           </div>

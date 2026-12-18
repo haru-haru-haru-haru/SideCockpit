@@ -43,7 +43,7 @@ export const LauncherTile: React.FC<LauncherTileProps> = ({
           style={{
             fontSize: iconSize,
             fontWeight: 700,
-            color: '#F3F4F6'
+            color: 'var(--text-primary)'
           }}
         >
           𝕏
@@ -70,7 +70,7 @@ export const LauncherTile: React.FC<LauncherTileProps> = ({
         style={{
           fontSize: resolvedSize === 'compact' ? 14 : 17,
           fontWeight: 700,
-          color: '#E5E7EB'
+          color: 'var(--text-primary)'
         }}
       >
         {item.title.slice(0, 2).toUpperCase()}
@@ -83,14 +83,18 @@ export const LauncherTile: React.FC<LauncherTileProps> = ({
       ? `${item.imageUrl}${item.imageUrl.includes('?') ? '&' : '?'}hq=2`
       : item.imageUrl;
 
-  const sizeClass =
-    resolvedSize === 'compact' ? 'is-compact' : resolvedSize === 'lg' ? 'is-lg' : '';
+  const isBannerImg = Boolean(
+    resolvedImgSrc &&
+      /header\.jpg|capsule|library_hero|steamstatic\.com/i.test(resolvedImgSrc)
+  );
+
+  const sizeClass = `${resolvedSize === 'compact' ? 'is-compact' : resolvedSize === 'lg' ? 'is-lg' : ''}${isBannerImg ? ' is-banner' : ''}`;
 
   if (asDiv) {
     return (
       <div className={`launcher-square-tile ${sizeClass}`}>
         {resolvedImgSrc ? (
-          <img src={resolvedImgSrc} alt={item.title} className="launcher-square-img" />
+          <img src={resolvedImgSrc} alt={item.title} className={`launcher-square-img ${isBannerImg ? 'is-banner' : ''}`} />
         ) : (
           renderBadge()
         )}
@@ -109,7 +113,7 @@ export const LauncherTile: React.FC<LauncherTileProps> = ({
         <img
           src={resolvedImgSrc}
           alt={item.title}
-          className="launcher-square-img"
+          className={`launcher-square-img ${isBannerImg ? 'is-banner' : ''}`}
         />
       ) : (
         renderBadge()

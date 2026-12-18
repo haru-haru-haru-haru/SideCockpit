@@ -1,16 +1,19 @@
 /**
- * SideCockpit Discord OAuth Token Exchange Proxy (Cloudflare Workers)
- * Keeps DISCORD_CLIENT_SECRET safely on Cloudflare instead of shipping it inside SideCockpit.exe.
+ * SideCockpit Cloud Proxy (Cloudflare Workers)
+ *  1) POST /              - Discord OAuth Token Exchange Proxy (keeps DISCORD_CLIENT_SECRET off client)
+ *  2) GET  /apex/map      - Cached Apex Legends Status map rotation proxy (60s edge cache)
+ *  3) GET  /apex/stats    - Cached Apex Legends Status player rank/stats proxy (120s edge cache)
  *
  * Required secrets/vars in Cloudflare Worker:
  *   - DISCORD_CLIENT_ID (Plaintext var)
  *   - DISCORD_CLIENT_SECRET (Encrypted secret)
+ *   - APEX_API_KEY (Encrypted secret, free key from https://portal.apexlegendsapi.com/)
  */
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const corsHeaders = {
       "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
       "Access-Control-Allow-Headers": "Content-Type"
     };
 
@@ -18,6 +21,71 @@ export default {
       return new Response(null, { status: 204, headers: corsHeaders });
     }
 
+    const url = new URL(request.url);
+
+    // ==================== APEX LEGENDS STATUS CACHED PROXY ====================
+    if (request.method === "GET" && (url.pathname === "/apex/map" || url.pathname === "/apex/stats")) {
+      if (!env.APEX_API_KEY) {
+        return Response.json({ error: "apex_not_configured" }, { status: 503, headers: corsHeaders });
+      }
+
+      const cache = caches.default;
+      const cacheKey = new Request(url.toString(), { method: "GET" });
+      const cached = await cache.match(cacheKey);
+      if (cached) {
+        const hitHeaders = new Headers(cached.headers);
+        Object.entries(corsHeaders).forEach(([k, v]) => hitHeaders.set(k, v));
+        hitHeaders.set("X-SideCockpit-Cache", "HIT");
+        return new Response(cached.body, { status: cached.status, headers: hitHeaders });
+      }
+
+      let upstreamUrl;
+      let ttlSeconds = 60;
+      if (url.pathname === "/apex/map") {
+        upstreamUrl = `https://api.mozambiquehe.re/maprotation?version=2&auth=${encodeURIComponent(env.APEX_API_KEY)}`;
+        ttlSeconds = 60;
+      } else {
+        const uid = (url.searchParams.get("uid") || "").trim();
+        const player = (url.searchParams.get("player") || "").trim();
+        const platform = (url.searchParams.get("platform") || "PC").trim().toUpperCase();
+        if (!["PC", "PS4", "X1", "SWITCH"].includes(platform)) {
+          return Response.json({ error: "invalid_platform" }, { status: 400, headers: corsHeaders });
+        }
+        if (uid) {
+          if (!/^\d{5,24}$/.test(uid)) {
+            return Response.json({ error: "invalid_uid" }, { status: 400, headers: corsHeaders });
+          }
+          upstreamUrl = `https://api.mozambiquehe.re/bridge?auth=${encodeURIComponent(env.APEX_API_KEY)}&uid=${encodeURIComponent(uid)}&platform=${encodeURIComponent(platform)}`;
+        } else {
+          if (!player || player.length > 64) {
+            return Response.json({ error: "missing_player" }, { status: 400, headers: corsHeaders });
+          }
+          upstreamUrl = `https://api.mozambiquehe.re/bridge?auth=${encodeURIComponent(env.APEX_API_KEY)}&player=${encodeURIComponent(player)}&platform=${encodeURIComponent(platform)}`;
+        }
+        ttlSeconds = 120;
+      }
+
+      const upstreamRes = await fetch(upstreamUrl, {
+        headers: { "User-Agent": "SideCockpit-Proxy/1.0" }
+      });
+      const bodyText = await upstreamRes.text();
+      const response = new Response(bodyText, {
+        status: upstreamRes.status,
+        headers: {
+          ...corsHeaders,
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": upstreamRes.ok ? `public, max-age=${ttlSeconds}` : "no-store",
+          "X-SideCockpit-Cache": "MISS"
+        }
+      });
+
+      if (upstreamRes.ok && ctx && typeof ctx.waitUntil === "function") {
+        ctx.waitUntil(cache.put(cacheKey, response.clone()));
+      }
+      return response;
+    }
+
+    // ==================== DISCORD OAUTH TOKEN EXCHANGE ====================
     if (request.method !== "POST") {
       return Response.json({ error: "method_not_allowed" }, { status: 405, headers: corsHeaders });
     }

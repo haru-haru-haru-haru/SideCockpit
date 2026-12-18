@@ -440,6 +440,30 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     }
   };
 
+  const [dragPriorityIdx, setDragPriorityIdx] = useState<number | null>(null);
+  const [dragOverPriorityIdx, setDragOverPriorityIdx] = useState<number | null>(null);
+  const [recordingShortcut, setRecordingShortcut] = useState<null | 'normal-mute' | 'normal-deaf' | 'normal-stream' | 'ptb-mute' | 'ptb-deaf' | 'ptb-stream'>(null);
+
+  const reorderPriority = (fromIdx: number, toIdx: number) => {
+    if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0 || fromIdx >= priorityList.length || toIdx >= priorityList.length) return;
+    const next = [...priorityList];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    onSaveSessionOrder(next);
+  };
+
+  const formatShortcutFromKeyEvent = (e: React.KeyboardEvent): string | null => {
+    const ignored = ['Control', 'Shift', 'Alt', 'Meta', 'OS'];
+    if (ignored.includes(e.key)) return null;
+    const parts: string[] = [];
+    if (e.ctrlKey) parts.push('Ctrl');
+    if (e.shiftKey) parts.push('Shift');
+    if (e.altKey) parts.push('Alt');
+    const keyName = e.key.length === 1 ? e.key.toUpperCase() : e.key;
+    parts.push(keyName);
+    return parts.join('+');
+  };
+
   const movePriority = (index: number, delta: number) => {
     const nextIdx = index + delta;
     if (nextIdx < 0 || nextIdx >= priorityList.length) return;
@@ -1077,9 +1101,36 @@ function doGet(e) {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14 }}>
             {priorityList.map((key, idx) => {
               const live = sessionMap.get(key.toLowerCase());
+              const isDragging = dragPriorityIdx === idx;
+              const isDragOver = dragOverPriorityIdx === idx && dragPriorityIdx !== null && dragPriorityIdx !== idx;
               return (
                 <div
                   key={key}
+                  draggable
+                  onDragStart={(e) => {
+                    setDragPriorityIdx(idx);
+                    e.dataTransfer.effectAllowed = 'move';
+                    e.dataTransfer.setData('text/plain', String(idx));
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                    if (dragOverPriorityIdx !== idx) setDragOverPriorityIdx(idx);
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverPriorityIdx === idx) setDragOverPriorityIdx(null);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    const from = dragPriorityIdx ?? Number(e.dataTransfer.getData('text/plain'));
+                    if (!Number.isNaN(from)) reorderPriority(from, idx);
+                    setDragPriorityIdx(null);
+                    setDragOverPriorityIdx(null);
+                  }}
+                  onDragEnd={() => {
+                    setDragPriorityIdx(null);
+                    setDragOverPriorityIdx(null);
+                  }}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -1087,11 +1138,31 @@ function doGet(e) {
                     gap: 10,
                     padding: '8px 12px',
                     borderRadius: 12,
-                    background: 'var(--bg-card-inner)',
-                    border: idx < 3 ? '1px solid rgba(56, 189, 248, 0.35)' : '1px solid var(--border-subtle)'
+                    background: isDragOver ? 'rgba(59, 130, 246, 0.12)' : 'var(--bg-card-inner)',
+                    border: isDragOver
+                      ? '1px dashed #3b82f6'
+                      : idx < 3
+                        ? '1px solid rgba(56, 189, 248, 0.35)'
+                        : '1px solid var(--border-subtle)',
+                    opacity: isDragging ? 0.5 : 1,
+                    cursor: 'grab',
+                    transition: 'border-color 0.15s ease, background 0.15s ease, opacity 0.15s ease'
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                    <span
+                      title="ドラッグして並べ替え"
+                      style={{
+                        color: 'var(--text-muted)',
+                        fontSize: 15,
+                        lineHeight: 1,
+                        cursor: 'grab',
+                        userSelect: 'none',
+                        padding: '0 2px'
+                      }}
+                    >
+                      ⠿
+                    </span>
                     <span
                       style={{
                         minWidth: 58,
@@ -1679,17 +1750,38 @@ function doGet(e) {
               placeholder="OBS側で未設定なら空欄"
             />
           </div>
+          <div className="field-group">
+            <label className="field-label" htmlFor="obs-exe-path">OBS 実行ファイルパス（任意）</label>
+            <input
+              id="obs-exe-path"
+              name="obs-exe-path"
+              className="text-input"
+              value={obsForm.executablePath ?? ''}
+              onChange={(e) => setObsForm({ ...obsForm, executablePath: e.target.value })}
+              placeholder="空欄で自動検出 (obs64.exe)"
+            />
+          </div>
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, flexWrap: 'wrap', gap: 10 }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-            <input
-              type="checkbox"
-              checked={obsForm.enabled}
-              onChange={(e) => setObsForm({ ...obsForm, enabled: e.target.checked })}
-            />
-            OBS連携を有効にする
-          </label>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14 }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+              <input
+                type="checkbox"
+                checked={obsForm.enabled}
+                onChange={(e) => setObsForm({ ...obsForm, enabled: e.target.checked })}
+              />
+              OBS連携を有効にする
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+              <input
+                type="checkbox"
+                checked={obsForm.autoLaunchOnAction ?? true}
+                onChange={(e) => setObsForm({ ...obsForm, autoLaunchOnAction: e.target.checked })}
+              />
+              未接続時に録画等の操作で OBS を自動起動＆接続
+            </label>
+          </div>
 
           <div style={{ display: 'flex', gap: 8 }}>
             <button type="button" className="btn btn-secondary" onClick={() => void handleTestObs()} disabled={testingObs}>
@@ -1896,89 +1988,254 @@ function doGet(e) {
         </div>
 
         {/* Fallback Separate Keybinds for Normal & PTB */}
-        <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 8 }}>
-          RPC未認証時の個別ショートカットキー（通常版とPTBで別キーを割り当て可能）
+        <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
+          ミュート・画面共有のショートカットキー（未連携時の予備設定）
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10 }}>
+        <div
+          style={{
+            padding: '10px 12px',
+            borderRadius: 10,
+            background: 'var(--bg-surface-2)',
+            border: '1px solid var(--border-subtle)',
+            fontSize: 11.5,
+            color: 'var(--text-secondary)',
+            lineHeight: 1.65,
+            marginBottom: 10
+          }}
+        >
+          <div>
+            <strong>※ 上の「Discord 連携（承認）」が完了していれば、ミュート同期にショートカット設定は不要です。</strong>
+          </div>
+          <div>
+            ショートカットで操作したい場合は、下の <strong>「キー録音」</strong> を押して好きなキーを入力し、Discord 側でも
+            <strong>「ユーザー設定（⚙）→ キー割り当て → キー割り当てを追加」</strong> から
+            <strong>「ミュート切替」「スピーカーミュート切替」</strong>に同じキーを登録してください。
+          </div>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10 }}>
           <div className="field-group">
             <label className="field-label" htmlFor="dc-normal-mute">Discord 通常 — ミュート</label>
-            <input
-              id="dc-normal-mute"
-              name="dc-normal-mute"
-              className="text-input"
-              style={{ height: 36, fontSize: 13 }}
-              value={discordForm.normal.muteShortcut}
-              onChange={(e) =>
-                setDiscordForm({ ...discordForm, normal: { ...discordForm.normal, muteShortcut: e.target.value } })
-              }
-            />
+            <div style={{ display: 'flex', gap: 6 }}>
+              <input
+                id="dc-normal-mute"
+                name="dc-normal-mute"
+                className="text-input"
+                style={{ height: 36, fontSize: 13, flex: 1, borderColor: recordingShortcut === 'normal-mute' ? '#3b82f6' : undefined }}
+                value={recordingShortcut === 'normal-mute' ? 'キーを押してください...' : discordForm.normal.muteShortcut}
+                readOnly={recordingShortcut === 'normal-mute'}
+                onKeyDown={(e) => {
+                  if (recordingShortcut !== 'normal-mute') return;
+                  e.preventDefault();
+                  if (e.key === 'Escape') { setRecordingShortcut(null); return; }
+                  const combo = formatShortcutFromKeyEvent(e);
+                  if (combo) {
+                    setDiscordForm({ ...discordForm, normal: { ...discordForm.normal, muteShortcut: combo } });
+                    setRecordingShortcut(null);
+                  }
+                }}
+                onChange={(e) =>
+                  setDiscordForm({ ...discordForm, normal: { ...discordForm.normal, muteShortcut: e.target.value } })
+                }
+              />
+              <button
+                type="button"
+                className={`btn ${recordingShortcut === 'normal-mute' ? 'btn-primary' : 'btn-secondary'}`}
+                style={{ height: 36, padding: '0 10px', fontSize: 11.5, flexShrink: 0 }}
+                onClick={() => {
+                  setRecordingShortcut(recordingShortcut === 'normal-mute' ? null : 'normal-mute');
+                  document.getElementById('dc-normal-mute')?.focus();
+                }}
+              >
+                {recordingShortcut === 'normal-mute' ? '待機中' : 'キー録音'}
+              </button>
+            </div>
           </div>
           <div className="field-group">
             <label className="field-label" htmlFor="dc-normal-deaf">Discord 通常 — スピーカーミュート</label>
-            <input
-              id="dc-normal-deaf"
-              name="dc-normal-deaf"
-              className="text-input"
-              style={{ height: 36, fontSize: 13 }}
-              value={discordForm.normal.deafenShortcut}
-              onChange={(e) =>
-                setDiscordForm({ ...discordForm, normal: { ...discordForm.normal, deafenShortcut: e.target.value } })
-              }
-            />
+            <div style={{ display: 'flex', gap: 6 }}>
+              <input
+                id="dc-normal-deaf"
+                name="dc-normal-deaf"
+                className="text-input"
+                style={{ height: 36, fontSize: 13, flex: 1, borderColor: recordingShortcut === 'normal-deaf' ? '#3b82f6' : undefined }}
+                value={recordingShortcut === 'normal-deaf' ? 'キーを押してください...' : discordForm.normal.deafenShortcut}
+                readOnly={recordingShortcut === 'normal-deaf'}
+                onKeyDown={(e) => {
+                  if (recordingShortcut !== 'normal-deaf') return;
+                  e.preventDefault();
+                  if (e.key === 'Escape') { setRecordingShortcut(null); return; }
+                  const combo = formatShortcutFromKeyEvent(e);
+                  if (combo) {
+                    setDiscordForm({ ...discordForm, normal: { ...discordForm.normal, deafenShortcut: combo } });
+                    setRecordingShortcut(null);
+                  }
+                }}
+                onChange={(e) =>
+                  setDiscordForm({ ...discordForm, normal: { ...discordForm.normal, deafenShortcut: e.target.value } })
+                }
+              />
+              <button
+                type="button"
+                className={`btn ${recordingShortcut === 'normal-deaf' ? 'btn-primary' : 'btn-secondary'}`}
+                style={{ height: 36, padding: '0 10px', fontSize: 11.5, flexShrink: 0 }}
+                onClick={() => {
+                  setRecordingShortcut(recordingShortcut === 'normal-deaf' ? null : 'normal-deaf');
+                  document.getElementById('dc-normal-deaf')?.focus();
+                }}
+              >
+                {recordingShortcut === 'normal-deaf' ? '待機中' : 'キー録音'}
+              </button>
+            </div>
           </div>
           <div className="field-group">
             <label className="field-label" htmlFor="dc-normal-stream">Discord 通常 — 画面共有 (Go Live)</label>
-            <input
-              id="dc-normal-stream"
-              name="dc-normal-stream"
-              className="text-input"
-              style={{ height: 36, fontSize: 13 }}
-              value={discordForm.normal.streamShortcut}
-              onChange={(e) =>
-                setDiscordForm({ ...discordForm, normal: { ...discordForm.normal, streamShortcut: e.target.value } })
-              }
-            />
+            <div style={{ display: 'flex', gap: 6 }}>
+              <input
+                id="dc-normal-stream"
+                name="dc-normal-stream"
+                className="text-input"
+                style={{ height: 36, fontSize: 13, flex: 1, borderColor: recordingShortcut === 'normal-stream' ? '#3b82f6' : undefined }}
+                value={recordingShortcut === 'normal-stream' ? 'キーを押してください...' : discordForm.normal.streamShortcut}
+                readOnly={recordingShortcut === 'normal-stream'}
+                onKeyDown={(e) => {
+                  if (recordingShortcut !== 'normal-stream') return;
+                  e.preventDefault();
+                  if (e.key === 'Escape') { setRecordingShortcut(null); return; }
+                  const combo = formatShortcutFromKeyEvent(e);
+                  if (combo) {
+                    setDiscordForm({ ...discordForm, normal: { ...discordForm.normal, streamShortcut: combo } });
+                    setRecordingShortcut(null);
+                  }
+                }}
+                onChange={(e) =>
+                  setDiscordForm({ ...discordForm, normal: { ...discordForm.normal, streamShortcut: e.target.value } })
+                }
+              />
+              <button
+                type="button"
+                className={`btn ${recordingShortcut === 'normal-stream' ? 'btn-primary' : 'btn-secondary'}`}
+                style={{ height: 36, padding: '0 10px', fontSize: 11.5, flexShrink: 0 }}
+                onClick={() => {
+                  setRecordingShortcut(recordingShortcut === 'normal-stream' ? null : 'normal-stream');
+                  document.getElementById('dc-normal-stream')?.focus();
+                }}
+              >
+                {recordingShortcut === 'normal-stream' ? '待機中' : 'キー録音'}
+              </button>
+            </div>
           </div>
           {discordForm.enablePtb !== false && (
             <>
               <div className="field-group">
                 <label className="field-label" htmlFor="dc-ptb-mute">Discord PTB — ミュート</label>
-                <input
-                  id="dc-ptb-mute"
-                  name="dc-ptb-mute"
-                  className="text-input"
-                  style={{ height: 36, fontSize: 13 }}
-                  value={discordForm.ptb.muteShortcut}
-                  onChange={(e) =>
-                    setDiscordForm({ ...discordForm, ptb: { ...discordForm.ptb, muteShortcut: e.target.value } })
-                  }
-                />
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <input
+                    id="dc-ptb-mute"
+                    name="dc-ptb-mute"
+                    className="text-input"
+                    style={{ height: 36, fontSize: 13, flex: 1, borderColor: recordingShortcut === 'ptb-mute' ? '#3b82f6' : undefined }}
+                    value={recordingShortcut === 'ptb-mute' ? 'キーを押してください...' : discordForm.ptb.muteShortcut}
+                    readOnly={recordingShortcut === 'ptb-mute'}
+                    onKeyDown={(e) => {
+                      if (recordingShortcut !== 'ptb-mute') return;
+                      e.preventDefault();
+                      if (e.key === 'Escape') { setRecordingShortcut(null); return; }
+                      const combo = formatShortcutFromKeyEvent(e);
+                      if (combo) {
+                        setDiscordForm({ ...discordForm, ptb: { ...discordForm.ptb, muteShortcut: combo } });
+                        setRecordingShortcut(null);
+                      }
+                    }}
+                    onChange={(e) =>
+                      setDiscordForm({ ...discordForm, ptb: { ...discordForm.ptb, muteShortcut: e.target.value } })
+                    }
+                  />
+                  <button
+                    type="button"
+                    className={`btn ${recordingShortcut === 'ptb-mute' ? 'btn-primary' : 'btn-secondary'}`}
+                    style={{ height: 36, padding: '0 10px', fontSize: 11.5, flexShrink: 0 }}
+                    onClick={() => {
+                      setRecordingShortcut(recordingShortcut === 'ptb-mute' ? null : 'ptb-mute');
+                      document.getElementById('dc-ptb-mute')?.focus();
+                    }}
+                  >
+                    {recordingShortcut === 'ptb-mute' ? '待機中' : 'キー録音'}
+                  </button>
+                </div>
               </div>
               <div className="field-group">
                 <label className="field-label" htmlFor="dc-ptb-deaf">Discord PTB — スピーカーミュート</label>
-                <input
-                  id="dc-ptb-deaf"
-                  name="dc-ptb-deaf"
-                  className="text-input"
-                  style={{ height: 36, fontSize: 13 }}
-                  value={discordForm.ptb.deafenShortcut}
-                  onChange={(e) =>
-                    setDiscordForm({ ...discordForm, ptb: { ...discordForm.ptb, deafenShortcut: e.target.value } })
-                  }
-                />
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <input
+                    id="dc-ptb-deaf"
+                    name="dc-ptb-deaf"
+                    className="text-input"
+                    style={{ height: 36, fontSize: 13, flex: 1, borderColor: recordingShortcut === 'ptb-deaf' ? '#3b82f6' : undefined }}
+                    value={recordingShortcut === 'ptb-deaf' ? 'キーを押してください...' : discordForm.ptb.deafenShortcut}
+                    readOnly={recordingShortcut === 'ptb-deaf'}
+                    onKeyDown={(e) => {
+                      if (recordingShortcut !== 'ptb-deaf') return;
+                      e.preventDefault();
+                      if (e.key === 'Escape') { setRecordingShortcut(null); return; }
+                      const combo = formatShortcutFromKeyEvent(e);
+                      if (combo) {
+                        setDiscordForm({ ...discordForm, ptb: { ...discordForm.ptb, deafenShortcut: combo } });
+                        setRecordingShortcut(null);
+                      }
+                    }}
+                    onChange={(e) =>
+                      setDiscordForm({ ...discordForm, ptb: { ...discordForm.ptb, deafenShortcut: e.target.value } })
+                    }
+                  />
+                  <button
+                    type="button"
+                    className={`btn ${recordingShortcut === 'ptb-deaf' ? 'btn-primary' : 'btn-secondary'}`}
+                    style={{ height: 36, padding: '0 10px', fontSize: 11.5, flexShrink: 0 }}
+                    onClick={() => {
+                      setRecordingShortcut(recordingShortcut === 'ptb-deaf' ? null : 'ptb-deaf');
+                      document.getElementById('dc-ptb-deaf')?.focus();
+                    }}
+                  >
+                    {recordingShortcut === 'ptb-deaf' ? '待機中' : 'キー録音'}
+                  </button>
+                </div>
               </div>
               <div className="field-group">
                 <label className="field-label" htmlFor="dc-ptb-stream">Discord PTB — 画面共有 (Go Live)</label>
-                <input
-                  id="dc-ptb-stream"
-                  name="dc-ptb-stream"
-                  className="text-input"
-                  style={{ height: 36, fontSize: 13 }}
-                  value={discordForm.ptb.streamShortcut}
-                  onChange={(e) =>
-                    setDiscordForm({ ...discordForm, ptb: { ...discordForm.ptb, streamShortcut: e.target.value } })
-                  }
-                />
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <input
+                    id="dc-ptb-stream"
+                    name="dc-ptb-stream"
+                    className="text-input"
+                    style={{ height: 36, fontSize: 13, flex: 1, borderColor: recordingShortcut === 'ptb-stream' ? '#3b82f6' : undefined }}
+                    value={recordingShortcut === 'ptb-stream' ? 'キーを押してください...' : discordForm.ptb.streamShortcut}
+                    readOnly={recordingShortcut === 'ptb-stream'}
+                    onKeyDown={(e) => {
+                      if (recordingShortcut !== 'ptb-stream') return;
+                      e.preventDefault();
+                      if (e.key === 'Escape') { setRecordingShortcut(null); return; }
+                      const combo = formatShortcutFromKeyEvent(e);
+                      if (combo) {
+                        setDiscordForm({ ...discordForm, ptb: { ...discordForm.ptb, streamShortcut: combo } });
+                        setRecordingShortcut(null);
+                      }
+                    }}
+                    onChange={(e) =>
+                      setDiscordForm({ ...discordForm, ptb: { ...discordForm.ptb, streamShortcut: e.target.value } })
+                    }
+                  />
+                  <button
+                    type="button"
+                    className={`btn ${recordingShortcut === 'ptb-stream' ? 'btn-primary' : 'btn-secondary'}`}
+                    style={{ height: 36, padding: '0 10px', fontSize: 11.5, flexShrink: 0 }}
+                    onClick={() => {
+                      setRecordingShortcut(recordingShortcut === 'ptb-stream' ? null : 'ptb-stream');
+                      document.getElementById('dc-ptb-stream')?.focus();
+                    }}
+                  >
+                    {recordingShortcut === 'ptb-stream' ? '待機中' : 'キー録音'}
+                  </button>
+                </div>
               </div>
             </>
           )}
@@ -3119,18 +3376,22 @@ function doGet(e) {
         </p>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>
-              GitHub リポジトリ（<code>owner/repo</code> または GitHub URL）
-            </label>
-            <input
-              type="text"
-              className="text-input"
-              style={{ width: '100%', height: 40, fontSize: 13 }}
-              placeholder="例: your-name/pc-deck または https://github.com/your-name/pc-deck"
-              value={updateForm.gitHubRepo}
-              onChange={(e) => setUpdateForm((prev) => ({ ...prev, gitHubRepo: e.target.value }))}
-            />
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 8,
+              padding: '10px 12px',
+              borderRadius: 10,
+              background: 'var(--bg-surface-2)',
+              border: '1px solid var(--border-subtle)',
+              fontSize: 12
+            }}
+          >
+            <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>公式アップデート配信元</span>
+            <code style={{ color: '#93c5fd', fontFamily: 'var(--font-mono)' }}>haru-haru-haru-haru/SideCockpit</code>
           </div>
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>

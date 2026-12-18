@@ -45,6 +45,8 @@ export const VerticalFader: React.FC<VerticalFaderProps> = ({
   className = ''
 }) => {
   const [localVal, setLocalVal] = useState(value);
+  const [confirmHide, setConfirmHide] = useState(false);
+  const confirmHideTimerRef = useRef<number | null>(null);
   const draggingRef = useRef(false);
   const lastLocalTouchRef = useRef(0);
   const lastEmitTimeRef = useRef(0);
@@ -79,6 +81,9 @@ export const VerticalFader: React.FC<VerticalFaderProps> = ({
     return () => {
       if (trailingTimerRef.current !== null) {
         window.clearTimeout(trailingTimerRef.current);
+      }
+      if (confirmHideTimerRef.current !== null) {
+        window.clearTimeout(confirmHideTimerRef.current);
       }
     };
   }, []);
@@ -190,8 +195,37 @@ export const VerticalFader: React.FC<VerticalFaderProps> = ({
   return (
     <div className={`fader-card ${cardHighlightClass} ${className}`} title={hideHeaderLabel ? `${label} (${localVal}%)` : undefined}>
       {onClose && (
-        <button className="fader-close-btn" onClick={onClose} title="非表示にする" aria-label={`${label} を非表示にする`}>
-          <X size={13} />
+        <button
+          className="fader-close-btn"
+          style={
+            confirmHide
+              ? {
+                  width: 'auto',
+                  padding: '0 6px',
+                  background: 'var(--accent-danger)',
+                  color: '#FFFFFF',
+                  opacity: 1,
+                  fontSize: 10,
+                  fontWeight: 700,
+                  zIndex: 5
+                }
+              : undefined
+          }
+          onClick={() => {
+            if (confirmHide) {
+              setConfirmHide(false);
+              if (confirmHideTimerRef.current !== null) window.clearTimeout(confirmHideTimerRef.current);
+              onClose();
+            } else {
+              setConfirmHide(true);
+              if (confirmHideTimerRef.current !== null) window.clearTimeout(confirmHideTimerRef.current);
+              confirmHideTimerRef.current = window.setTimeout(() => setConfirmHide(false), 3200);
+            }
+          }}
+          title={confirmHide ? 'もう一度タップで非表示' : '非表示にする（誤操作防止のため2回タップ）'}
+          aria-label={`${label} を非表示にする`}
+        >
+          {confirmHide ? '非表示?' : <X size={13} />}
         </button>
       )}
 
@@ -237,9 +271,9 @@ export const VerticalFader: React.FC<VerticalFaderProps> = ({
               {iconUrl ? (
                 <img src={iconUrl} alt="" className="cc-fader-inner-icon" style={isEffectiveMuted ? { opacity: 0.48 } : undefined} />
               ) : isMic ? (
-                <Mic size={18} color={isEffectiveMuted ? 'rgba(249,250,251,0.48)' : '#F9FAFB'} />
+                <Mic size={18} color={isEffectiveMuted ? 'var(--text-muted)' : 'var(--text-primary)'} />
               ) : (
-                <Volume2 size={18} color={isEffectiveMuted ? 'rgba(249,250,251,0.48)' : '#F9FAFB'} />
+                <Volume2 size={18} color={isEffectiveMuted ? 'var(--text-muted)' : 'var(--text-primary)'} />
               )}
               {isEffectiveMuted && (
                 <svg viewBox="0 0 20 20" style={{ position: 'absolute', inset: 0, width: 20, height: 20, pointerEvents: 'none' }}>
@@ -258,6 +292,23 @@ export const VerticalFader: React.FC<VerticalFaderProps> = ({
           )}
         </div>
       </div>
+
+      {hideHeaderLabel && (
+        <div
+          className="fader-label"
+          title={label}
+          style={{
+            width: '100%',
+            textAlign: 'center',
+            fontSize: 10,
+            marginTop: 4,
+            lineHeight: 1.2,
+            padding: '0 2px'
+          }}
+        >
+          {label}
+        </div>
+      )}
 
       <div className="fader-footer">
         <button

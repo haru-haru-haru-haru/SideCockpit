@@ -693,6 +693,20 @@ internal sealed class DiscordPipeConnection : IDisposable
                 Disconnect();
             }
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            Disconnect();
+        }
+        catch (OperationCanceledException)
+        {
+            _lastError = "接続がタイムアウトしました（再接続待機中）";
+            Disconnect();
+        }
+        catch (TimeoutException)
+        {
+            _lastError = "接続がタイムアウトしました（再接続待機中）";
+            Disconnect();
+        }
         catch (Exception ex)
         {
             _lastError = ex.Message;
@@ -770,6 +784,18 @@ internal sealed class DiscordPipeConnection : IDisposable
 
             await InitializeSubscriptionsAndStateAsync();
             return (true, $"{_label} のRPC連携が完了しました！");
+        }
+        catch (OperationCanceledException)
+        {
+            _lastError = "認証処理がキャンセルまたはタイムアウトしました";
+            Disconnect();
+            return (false, "認証処理がキャンセルまたはタイムアウトしました");
+        }
+        catch (TimeoutException)
+        {
+            _lastError = "Discord との接続がタイムアウトしました";
+            Disconnect();
+            return (false, "Discord との接続がタイムアウトしました");
         }
         catch (Exception ex)
         {

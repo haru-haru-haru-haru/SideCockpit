@@ -674,4 +674,74 @@ END:VCALENDAR
         cfg.EnablePtb = false;
         Assert.False(cfg.EnablePtb);
     }
+
+    [Fact]
+    public void WidgetPluginService_SaveListStorageAndDelete_WorksEndToEnd()
+    {
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"sidecockpit-plugin-test-{Guid.NewGuid():N}");
+        try
+        {
+            var svc = new WidgetPluginService(tempRoot);
+            var saved = svc.SavePlugin(new SaveWidgetPluginRequest(
+                Id: "My Weather!",
+                Name: "東京の天気",
+                Description: "Open-Meteo plugin",
+                Author: "haru",
+                Version: "1.0.0",
+                DefaultW: 4,
+                DefaultH: 3,
+                Mode: "code",
+                Html: "<div>Hello</div>",
+                Css: "div{color:#fff}",
+                Js: "console.log('ok')",
+                CustomConfig: null
+            ));
+
+            Assert.Equal("my-weather", saved.Id);
+            Assert.Equal("東京の天気", saved.Name);
+            Assert.Single(svc.ListPlugins());
+
+            using var storageDoc = JsonDocument.Parse("{\"city\":\"Tokyo\"}");
+            Assert.True(svc.SaveStorage(saved.Id, storageDoc.RootElement));
+            var loadedStorage = svc.GetStorage(saved.Id);
+            Assert.Equal("Tokyo", loadedStorage.GetProperty("city").GetString());
+
+            Assert.True(svc.DeletePlugin(saved.Id));
+            Assert.Empty(svc.ListPlugins());
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ObsWebSocketService_FindObsExecutablePath_UsesConfiguredPathWhenExists()
+    {
+        string tempFile = Path.Combine(Path.GetTempPath(), $"obs64-stub-{Guid.NewGuid():N}.exe");
+        try
+        {
+            File.WriteAllText(tempFile, "stub");
+            string? resolved = ObsWebSocketService.FindObsExecutablePath(tempFile);
+            Assert.Equal(tempFile, resolved);
+        }
+        finally
+        {
+            if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
+    }
+
+    [Fact]
+    public void GameHubService_NormalizeGameBucket_AndVarIntEncode_WorkCorrectly()
+    {
+        Assert.Equal("Rust", GameHubService.NormalizeGameBucket("Rust", "RustClient"));
+        Assert.Equal("VALORANT", GameHubService.NormalizeGameBucket("VALORANT", "VALORANT-Win64-Shipping"));
+        Assert.Equal("Apex Legends", GameHubService.NormalizeGameBucket("Apex", "r5apex"));
+        Assert.Equal("Minecraft", GameHubService.NormalizeGameBucket("Minecraft 1.21", "javaw"));
+
+        Assert.Equal(new byte[] { 0x00 }, GameHubService.EncodeVarInt(0));
+        Assert.Equal(new byte[] { 0x7F }, GameHubService.EncodeVarInt(127));
+        Assert.Equal(new byte[] { 0x80, 0x01 }, GameHubService.EncodeVarInt(128));
+        Assert.Equal(new byte[] { 0xFD, 0x05 }, GameHubService.EncodeVarInt(765));
+    }
 }

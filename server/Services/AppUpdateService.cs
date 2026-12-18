@@ -11,6 +11,8 @@ namespace IpadPcServer.Services;
 
 public sealed partial class AppUpdateService : BackgroundService
 {
+    public const string OfficialGitHubRepo = "haru-haru-haru-haru/SideCockpit";
+
     private readonly ConfigStore _configStore;
     private readonly RealtimeHub _hub;
     private readonly IHostApplicationLifetime _lifetime;
@@ -41,7 +43,7 @@ public sealed partial class AppUpdateService : BackgroundService
         _http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
 
         var cfg = _configStore.GetSnapshot().Update ?? new UpdateSettings();
-        string repo = NormalizeGitHubRepo(cfg.GitHubRepo);
+        string repo = OfficialGitHubRepo;
         _status = new UpdateStatusDto(
             RepoConfigured: !string.IsNullOrEmpty(repo),
             GitHubRepo: repo,
@@ -71,7 +73,7 @@ public sealed partial class AppUpdateService : BackgroundService
 
     public async Task<UpdateStatusDto> UpdateSettingsAndRefreshAsync(UpdateSettings next)
     {
-        string normalized = NormalizeGitHubRepo(next.GitHubRepo);
+        string normalized = OfficialGitHubRepo;
         var sanitized = new UpdateSettings
         {
             Enabled = next.Enabled,

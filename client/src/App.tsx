@@ -15,6 +15,7 @@ import { HomePage } from './pages/HomePage';
 import type { PageId } from './types/protocol';
 
 const AudioPage = lazy(() => import('./pages/AudioPage').then((m) => ({ default: m.AudioPage })));
+const GameHubPage = lazy(() => import('./pages/GameHubPage').then((m) => ({ default: m.GameHubPage })));
 const CalendarPage = lazy(() => import('./pages/CalendarPage').then((m) => ({ default: m.CalendarPage })));
 const DiscordPage = lazy(() => import('./pages/DiscordPage').then((m) => ({ default: m.DiscordPage })));
 const LauncherPage = lazy(() => import('./pages/LauncherPage').then((m) => ({ default: m.LauncherPage })));
@@ -126,6 +127,8 @@ export const App: React.FC = () => {
       return 'dark';
     }
   });
+  const [gameHubTab, setGameHubTab] = useState<'rust' | 'valorant' | 'apex' | 'minecraft' | 'playtime'>('rust');
+  const lastAutoSwitchedGameRef = React.useRef<string>('');
 
   useEffect(() => {
     document.documentElement.dataset.theme = themeMode;
@@ -218,8 +221,36 @@ export const App: React.FC = () => {
     page === 'calendar' ||
     page === 'timer' ||
     page === 'presets' ||
+    page === 'gamehub' ||
     page === 'settings' ||
     page === 'launcher';
+
+  // Game-Aware HUD auto-switching (G-A)
+  useEffect(() => {
+    if (!dash.game.isPlaying) {
+      lastAutoSwitchedGameRef.current = '';
+      return;
+    }
+    const key = `${dash.game.processName ?? ''}|${dash.game.gameName ?? ''}`.toLowerCase();
+    if (!key || key === lastAutoSwitchedGameRef.current) return;
+    let detectedTab: 'rust' | 'valorant' | 'apex' | 'minecraft' | null = null;
+    if (key.includes('rust')) detectedTab = 'rust';
+    else if (key.includes('valorant')) detectedTab = 'valorant';
+    else if (key.includes('r5apex') || key.includes('apex')) detectedTab = 'apex';
+    else if (key.includes('minecraft') || key.includes('javaw')) detectedTab = 'minecraft';
+
+    if (!detectedTab) return;
+    lastAutoSwitchedGameRef.current = key;
+    fetch('/api/gamehub/config')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.config?.autoSwitchPageOnGameLaunch !== false) {
+          setGameHubTab(detectedTab!);
+          setPage('gamehub');
+        }
+      })
+      .catch(() => {});
+  }, [dash.game.isPlaying, dash.game.processName, dash.game.gameName]);
 
   const triggerPcWake = async () => {
     const url = localStorage.getItem(WOL_URL_STORAGE_KEY)?.trim() ?? '';
@@ -429,6 +460,16 @@ export const App: React.FC = () => {
             presets={dash.config.presets}
             audio={dash.audio}
             onApplyPreset={(id) => void dash.applyPreset(id)}
+            onToast={dash.pushToast}
+          />
+        )}
+
+        {page === 'gamehub' && (
+          <GameHubPage
+            initialTab={gameHubTab}
+            obs={dash.obs}
+            onSaveClip={() => void dash.saveObsClip()}
+            onToggleRecord={() => void dash.toggleObsRecord()}
             onToast={dash.pushToast}
           />
         )}

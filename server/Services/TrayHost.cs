@@ -3,7 +3,10 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Reflection;
 using System.Security.Principal;
+using System.Text.Json;
 using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
 using Microsoft.Win32;
 
 namespace IpadPcServer.Services;
@@ -354,5 +357,119 @@ public static class TrayHost
 
         IntPtr hIcon = bmp.GetHicon();
         return (Icon)Icon.FromHandle(hIcon).Clone();
+    }
+
+    /// <summary>
+    /// Opens a native WebView2 window directly on https://companion-rust.facepunch.com/login
+    /// with window.ReactNativeWebView.postMessage injected BEFORE document creation.
+    /// Eliminates Chrome, port 3000, popup blockers, and redirect races.
+    /// </summary>
+    public static Task<string?> ShowRustPlusSteamLoginAsync(CancellationToken ct = default)
+    {
+        var tcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var thread = new Thread(() =>
+        {
+            Form? form = null;
+            try
+            {
+                Application.EnableVisualStyles();
+                form = new Form
+                {
+                    Text = "SideCockpit — Rust+ Steam ログイン",
+                    StartPosition = FormStartPosition.CenterScreen,
+                    Size = new Size(560, 760),
+                    MinimumSize = new Size(420, 560),
+                    BackColor = Color.FromArgb(11, 13, 17),
+                    TopMost = true
+                };
+
+                var wv = new WebView2
+                {
+                    Dock = DockStyle.Fill,
+                    DefaultBackgroundColor = Color.FromArgb(11, 13, 17)
+                };
+                form.Controls.Add(wv);
+
+                using var ctReg = ct.Register(() =>
+                {
+                    try
+                    {
+                        if (form is not null && !form.IsDisposed && form.IsHandleCreated)
+                            form.BeginInvoke(() => form.Close());
+                    }
+                    catch { }
+                });
+
+                form.Shown += async (_, _) =>
+                {
+                    try
+                    {
+                        string userDataDir = Path.Combine(
+                            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                            "SideCockpit",
+                            "WebView2RustLogin");
+                        Directory.CreateDirectory(userDataDir);
+                        var env = await CoreWebView2Environment.CreateAsync(null, userDataDir);
+                        await wv.EnsureCoreWebView2Async(env);
+
+                        // Inject ReactNativeWebView bridge BEFORE any page script runs!
+                        await wv.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
+                            "window.ReactNativeWebView = { postMessage: function(m) { try { window.chrome.webview.postMessage(typeof m === 'string' ? m : JSON.stringify(m)); } catch(e) {} } };");
+
+                        wv.CoreWebView2.WebMessageReceived += (_, e) =>
+                        {
+                            try
+                            {
+                                string msg = e.TryGetWebMessageAsString();
+                                if (string.IsNullOrWhiteSpace(msg)) return;
+                                using var doc = JsonDocument.Parse(msg);
+                                string? tok = null;
+                                if (doc.RootElement.TryGetProperty("Token", out var t1)) tok = t1.GetString();
+                                else if (doc.RootElement.TryGetProperty("token", out var t2)) tok = t2.GetString();
+
+                                if (!string.IsNullOrWhiteSpace(tok))
+                                {
+                                    tcs.TrySetResult(tok.Trim());
+                                    form.BeginInvoke(() => form.Close());
+                                }
+                            }
+                            catch { }
+                        };
+
+                        form.TopMost = false; // bring to front once, then allow normal window switching
+                        wv.CoreWebView2.Navigate("https://companion-rust.facepunch.com/login");
+                    }
+                    catch
+                    {
+                        tcs.TrySetResult(null);
+                        try { form.Close(); } catch { }
+                    }
+                };
+
+                form.FormClosed += (_, _) =>
+                {
+                    tcs.TrySetResult(null);
+                };
+
+                Application.Run(form);
+            }
+            catch
+            {
+                tcs.TrySetResult(null);
+            }
+            finally
+            {
+                try { form?.Dispose(); } catch { }
+            }
+        })
+        {
+            IsBackground = true,
+            Name = "SideCockpitRustLogin"
+        };
+
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return tcs.Task;
     }
 }

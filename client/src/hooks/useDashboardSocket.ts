@@ -699,6 +699,9 @@ export function useDashboardSocket() {
 
   const saveObsClip = useCallback(async () => {
     try {
+      if (!obs.connected && config.obs?.autoLaunchOnAction !== false) {
+        pushToast('info', 'OBS を起動して自動接続しています...');
+      }
       const res = await fetch('/api/obs/clip', { method: 'POST' });
       const data = (await res.json()) as { ok: boolean; message: string; replayInactive?: boolean };
       if (data.ok) {
@@ -711,27 +714,33 @@ export function useDashboardSocket() {
     } catch {
       pushToast('error', 'サーバーとの通信に失敗しました');
     }
-  }, [pushToast, startReplayBuffer]);
+  }, [config.obs?.autoLaunchOnAction, obs.connected, pushToast, startReplayBuffer]);
 
   const toggleObsRecord = useCallback(async () => {
     try {
+      if (!obs.connected && config.obs?.autoLaunchOnAction !== false) {
+        pushToast('info', 'OBS を起動して自動接続しています...');
+      }
       const res = await fetch('/api/obs/record-toggle', { method: 'POST' });
       const data = (await res.json()) as { ok: boolean; message: string };
       pushToast(data.ok ? 'info' : 'error', data.message);
     } catch {
       pushToast('error', 'サーバーとの通信に失敗しました');
     }
-  }, [pushToast]);
+  }, [config.obs?.autoLaunchOnAction, obs.connected, pushToast]);
 
   const toggleObsReplay = useCallback(async () => {
     try {
+      if (!obs.connected && config.obs?.autoLaunchOnAction !== false) {
+        pushToast('info', 'OBS を起動して自動接続しています...');
+      }
       const res = await fetch('/api/obs/replay-toggle', { method: 'POST' });
       const data = (await res.json()) as { ok: boolean; message: string };
       pushToast(data.ok ? 'success' : 'error', data.message);
     } catch {
       pushToast('error', 'サーバーとの通信に失敗しました');
     }
-  }, [pushToast]);
+  }, [config.obs?.autoLaunchOnAction, obs.connected, pushToast]);
 
   const discordAction = useCallback(
     async (variant: 'normal' | 'ptb', action: 'mute' | 'deafen' | 'stream') => {

@@ -1,9 +1,11 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net.WebSockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using IpadPcServer.Models;
+using Microsoft.Win32;
 
 namespace IpadPcServer.Services;
 
@@ -16,6 +18,7 @@ public sealed class ObsWebSocketService : BackgroundService
     private readonly ConfigStore _configStore;
     private readonly RealtimeHub _hub;
     private readonly SemaphoreSlim _sendLock = new(1, 1);
+    private readonly SemaphoreSlim _launchLock = new(1, 1);
     private readonly ConcurrentDictionary<string, TaskCompletionSource<JsonElement>> _pendingRequests = new();
 
     private CancellationTokenSource? _connectionCts;
@@ -255,10 +258,115 @@ public sealed class ObsWebSocketService : BackgroundService
         }
     }
 
+    public static string? FindObsExecutablePath(string? configuredPath = null)
+    {
+        if (!string.IsNullOrWhiteSpace(configuredPath))
+        {
+            string trimmed = configuredPath.Trim().Trim('"');
+            if (File.Exists(trimmed)) return trimmed;
+        }
+
+        string[] candidates =
+        [
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "obs-studio", "bin", "64bit", "obs64.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "obs-studio", "bin", "64bit", "obs64.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Steam", "steamapps", "common", "OBS Studio", "bin", "64bit", "obs64.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Steam", "steamapps", "common", "OBS Studio", "bin", "64bit", "obs64.exe")
+        ];
+
+        foreach (string path in candidates)
+        {
+            if (File.Exists(path)) return path;
+        }
+
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\OBS Studio")
+                ?? Registry.LocalMachine.OpenSubKey(@"SOFTWARE\WOW6432Node\OBS Studio");
+            if (key?.GetValue(null) is string installRoot && !string.IsNullOrWhiteSpace(installRoot))
+            {
+                string regExe = Path.Combine(installRoot.Trim().Trim('"'), "bin", "64bit", "obs64.exe");
+                if (File.Exists(regExe)) return regExe;
+            }
+        }
+        catch { }
+
+        return null;
+    }
+
+    private async Task<(bool ok, string? error)> EnsureConnectedOrLaunchAsync()
+    {
+        if (_connected) return (true, null);
+
+        var cfg = _configStore.GetSnapshot().Obs;
+        if (!cfg.AutoLaunchOnAction)
+            return (false, "OBS Studio に接続されていません（OBSを起動しWebSocketを有効にしてください）");
+
+        await _launchLock.WaitAsync();
+        try
+        {
+            if (_connected) return (true, null);
+
+            if (!cfg.Enabled)
+            {
+                _configStore.Update(c => c.Obs.Enabled = true);
+            }
+
+            bool isRunning = Process.GetProcessesByName("obs64").Length > 0
+                || Process.GetProcessesByName("obs32").Length > 0;
+
+            if (!isRunning)
+            {
+                string? exePath = FindObsExecutablePath(cfg.ExecutablePath);
+                if (string.IsNullOrWhiteSpace(exePath))
+                {
+                    return (false, "OBS Studio が見つかりませんでした。設定の OBS 実行ファイルパスを指定してください。");
+                }
+
+                try
+                {
+                    var psi = new ProcessStartInfo
+                    {
+                        FileName = exePath,
+                        WorkingDirectory = Path.GetDirectoryName(exePath) ?? AppContext.BaseDirectory,
+                        Arguments = cfg.LaunchMinimizedToTray ? "--minimize-to-tray" : string.Empty,
+                        UseShellExecute = true
+                    };
+                    Process.Start(psi);
+                }
+                catch (Exception ex)
+                {
+                    return (false, $"OBS Studio の起動に失敗しました: {ex.Message}");
+                }
+            }
+
+            TriggerReconnect();
+            var deadline = DateTime.UtcNow.AddSeconds(15);
+            int attempt = 0;
+            while (DateTime.UtcNow < deadline)
+            {
+                if (_connected) return (true, null);
+                await Task.Delay(500);
+                attempt++;
+                if (attempt % 4 == 0 && !_connected)
+                {
+                    TriggerReconnect();
+                }
+            }
+
+            return (false, "OBS を起動しましたが WebSocket へ接続できませんでした（OBS の「ツール → WebSocket サーバー設定」が有効か確認してください）");
+        }
+        finally
+        {
+            _launchLock.Release();
+        }
+    }
+
     public async Task<(bool ok, string message)> ToggleRecordAsync()
     {
-        if (!_connected)
-            return (false, "OBS Studio に接続されていません（OBSを起動しWebSocketを有効にしてください）");
+        var (ready, err) = await EnsureConnectedOrLaunchAsync();
+        if (!ready)
+            return (false, err ?? "OBS Studio に接続されていません");
 
         var resp = await SendRequestAsync("ToggleRecord");
         if (!resp.HasValue)
@@ -277,8 +385,9 @@ public sealed class ObsWebSocketService : BackgroundService
 
     public async Task<(bool ok, string message, bool replayInactive)> SaveClipAsync()
     {
-        if (!_connected)
-            return (false, "OBS Studio に接続されていません", false);
+        var (ready, err) = await EnsureConnectedOrLaunchAsync();
+        if (!ready)
+            return (false, err ?? "OBS Studio に接続されていません", false);
 
         if (!_replayBufferActive)
             return (false, "OBS のリプレイバッファが停止中です", true);
@@ -299,8 +408,9 @@ public sealed class ObsWebSocketService : BackgroundService
 
     public async Task<(bool ok, string message)> StartReplayBufferAsync()
     {
-        if (!_connected)
-            return (false, "OBS Studio に接続されていません");
+        var (ready, err) = await EnsureConnectedOrLaunchAsync();
+        if (!ready)
+            return (false, err ?? "OBS Studio に接続されていません");
 
         var resp = await SendRequestAsync("StartReplayBuffer");
         if (!resp.HasValue)
@@ -319,8 +429,9 @@ public sealed class ObsWebSocketService : BackgroundService
 
     public async Task<(bool ok, string message)> ToggleReplayBufferAsync()
     {
-        if (!_connected)
-            return (false, "OBS Studio に接続されていません");
+        var (ready, err) = await EnsureConnectedOrLaunchAsync();
+        if (!ready)
+            return (false, err ?? "OBS Studio に接続されていません");
 
         string reqType = _replayBufferActive ? "StopReplayBuffer" : "StartReplayBuffer";
         var resp = await SendRequestAsync(reqType);

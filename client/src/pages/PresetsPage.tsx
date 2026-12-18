@@ -49,7 +49,7 @@ export const PresetsPage: React.FC<PresetsPageProps> = ({ presets, audio, onAppl
   };
 
   return (
-    <div style={{ width: '100%', maxWidth: 768, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16, paddingBottom: 20 }}>
+    <div style={{ width: '100%', maxWidth: 1120, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16, paddingBottom: 20 }}>
       <form className="card" onSubmit={handleCapture}>
         <div className="card-header">
           <div className="card-title">

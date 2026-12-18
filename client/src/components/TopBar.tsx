@@ -5,6 +5,7 @@ import { formatTimerSeconds, getLiveTimerSeconds } from '../utils/timerFormat';
 
 const PAGE_TITLES: Record<PageId, string> = {
   home: 'ホーム',
+  gamehub: 'ゲームハブ',
   audio: 'オーディオ',
   discord: 'Discord VC',
   windows: 'ウィンドウ',
@@ -193,6 +194,8 @@ export const TopBar: React.FC<TopBarProps> = ({
           <span>{obs.recording ? `録画 ${formatDuration(liveDurationMs)}` : '録画'}</span>
         </button>
 
+        <span className="topbar-divider" aria-hidden="true" />
+
         <button
           className={`header-pill ${wakeEnabled ? 'wake-active' : ''}`}
           onClick={onToggleWake}
@@ -219,6 +222,8 @@ export const TopBar: React.FC<TopBarProps> = ({
           <span className={`dot ${connected ? 'dot-green' : 'dot-red'}`} />
           <span className="status-pill-label">{connected ? '接続中' : '再接続'}</span>
         </div>
+
+        <span className="topbar-divider" aria-hidden="true" />
 
         {showSetupPill && onOpenSetupWizard && (
           <button

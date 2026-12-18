@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Coffee, Download, Power, RotateCcw, X } from 'lucide-react';
 import type { AfkState, ToastItem, UpdateStatus } from '../types/protocol';
 
@@ -43,7 +43,17 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({
   onOpenUpdateSettings
 }) => {
   const [dismissedUpdateVer, setDismissedUpdateVer] = useState<string | null>(null);
-  const showOffline = !connected && !authRequired && !authChecking;
+  // Grace period (2.5s) before showing the offline banner so normal page reloads never flash "disconnected"
+  const [offlineVisible, setOfflineVisible] = useState(false);
+  useEffect(() => {
+    if (connected || authRequired || authChecking) {
+      setOfflineVisible(false);
+      return;
+    }
+    const id = window.setTimeout(() => setOfflineVisible(true), 2500);
+    return () => window.clearTimeout(id);
+  }, [authChecking, authRequired, connected]);
+  const showOffline = offlineVisible && !connected && !authRequired && !authChecking;
   const showAfk = Boolean(afk?.active);
   const isUpdateBusy =
     update?.state === 'downloading' ||

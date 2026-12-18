@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { AppWindow, Calendar, Cpu, Gamepad2, Headphones, Home, Layers, Settings, Sliders, Sparkles, Timer, X } from 'lucide-react';
 import type { PageId } from '../types/protocol';
 
@@ -13,6 +13,7 @@ interface NavDrawerProps {
 
 const ITEMS: Array<{ id: PageId; label: string; icon: React.ReactNode }> = [
   { id: 'home', label: 'ホーム', icon: <Home size={19} /> },
+  { id: 'gamehub', label: 'ゲームハブ (Rust/VALO/Apex/MC)', icon: <Gamepad2 size={19} /> },
   { id: 'audio', label: 'オーディオ', icon: <Sliders size={19} /> },
   { id: 'discord', label: 'Discord VC', icon: <Headphones size={19} /> },
   { id: 'calendar', label: 'カレンダー', icon: <Calendar size={19} /> },
@@ -25,6 +26,18 @@ const ITEMS: Array<{ id: PageId; label: string; icon: React.ReactNode }> = [
 ];
 
 export const NavDrawer: React.FC<NavDrawerProps> = ({ open, current, machineName, onSelect, onOpenSetupWizard, onClose }) => {
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   return (

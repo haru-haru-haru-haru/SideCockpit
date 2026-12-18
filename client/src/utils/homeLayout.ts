@@ -121,6 +121,96 @@ export const WIDGET_CATALOG: WidgetCatalogMeta[] = [
     defaultH: 3,
     minW: 2,
     minH: 1
+  },
+  {
+    type: 'rust-map',
+    title: 'Rust+ ライブ戦術マップ',
+    description: 'ズーム・移動対応の実マップ＋地名・ヘリ・CH47・ベンダー・クレート・残骸・味方位置をリアルタイム表示',
+    defaultW: 5,
+    defaultH: 4,
+    minW: 3,
+    minH: 3
+  },
+  {
+    type: 'rust-events',
+    title: 'Rust イベント・位置速報',
+    description: 'パトロールヘリ・CH47・トラベルベンダー・カーゴ・ロックドクレート・残骸・ミリタリーの現在グリッド(G3等)を一覧表示',
+    defaultW: 4,
+    defaultH: 3,
+    minW: 3,
+    minH: 2
+  },
+  {
+    type: 'rust-enemies',
+    title: 'Rust 敵プレイヤーメモ',
+    description: 'ユーザー名・拠点グリッド・脅威度・パーティー色分けで敵勢力を手元管理',
+    defaultW: 5,
+    defaultH: 3,
+    minW: 3,
+    minH: 2
+  },
+  {
+    type: 'rust-timers',
+    title: 'Rust タイマー & 昼夜',
+    description: 'ハッククレート(15m)・オイルリグ・カーゴシップ＋昼夜サイクルゲージ',
+    defaultW: 4,
+    defaultH: 2,
+    minW: 3,
+    minH: 2
+  },
+  {
+    type: 'rust-plus',
+    title: 'Rust+ & サーバー監視',
+    description: 'BattleMetrics 人数・キュー監視＆Rust+ スマートスイッチ ON/OFF',
+    defaultW: 4,
+    defaultH: 2,
+    minW: 3,
+    minH: 2
+  },
+  {
+    type: 'valorant-stats',
+    title: 'VALORANT ランク & 戦績',
+    description: '現在ランク・RR・今日の勝敗＆RR増減サマリー＋クラッチ音量',
+    defaultW: 4,
+    defaultH: 2,
+    minW: 3,
+    minH: 2
+  },
+  {
+    type: 'apex-hub',
+    title: 'Apex マップ & 昇格ゲージ',
+    description: 'ライブマップローテーション・次ランク残りRPゲージ・クリップ保存',
+    defaultW: 4,
+    defaultH: 2,
+    minW: 3,
+    minH: 2
+  },
+  {
+    type: 'minecraft-hub',
+    title: 'Minecraft サーバー & 座標',
+    description: 'マルチサーバー稼働監視・ネザー⇄地上座標・ブックマーク',
+    defaultW: 4,
+    defaultH: 2,
+    minW: 3,
+    minH: 2
+  },
+  {
+    type: 'playtime',
+    title: 'ゲームプレイ時間',
+    description: '今日・過去7日間のゲーム別プレイ時間を自動集計して表示',
+    defaultW: 4,
+    defaultH: 2,
+    minW: 2,
+    minH: 1
+  },
+  {
+    type: 'custom',
+    title: 'オリジナル拡張ウィジェット',
+    description: 'ブロック合成（外部API・コマンド実行・数値・スライダー・ボタン）または HTML/CSS/JS + SDK で自由に作成',
+    defaultW: 4,
+    defaultH: 3,
+    minW: 2,
+    minH: 1
   }
 ];
 

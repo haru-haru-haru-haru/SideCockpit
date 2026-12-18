@@ -17,8 +17,13 @@ import {
   X
 } from 'lucide-react';
 import { CALENDAR_VARIANTS, CalendarWidget } from '../components/CalendarWidget';
+import { CustomWidget } from '../components/CustomWidget';
+import { CustomWidgetBuilderModal } from '../components/CustomWidgetBuilderModal';
 import { DiscordDualStrip } from '../components/DiscordDualStrip';
 import { EmptyState } from '../components/EmptyState';
+import { GAME_HUB_VARIANTS, GameHubWidget } from '../components/GameHubWidget';
+import { RustEventsWidget } from '../components/RustEventsWidget';
+import { RustLiveMapWidget } from '../components/RustLiveMapWidget';
 import { LauncherTile } from '../components/LauncherTile';
 import { MediaWidget } from '../components/MediaWidget';
 import { MonitorWidget } from '../components/MonitorWidget';
@@ -33,6 +38,7 @@ import type {
   AudioSnapshot,
   CalendarSnapshot,
   CreateTimerOptions,
+  CustomWidgetConfig,
   DiscordSnapshot,
   FavoriteVoiceChannel,
   HomeBoardPage,
@@ -45,6 +51,7 @@ import type {
   TimerSnapshot,
   ToastItem,
   WidgetPlacement,
+  WidgetPluginDto,
   WidgetType
 } from '../types/protocol';
 import {
@@ -169,6 +176,97 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [activePageId, setActivePageId] = useState<string>(() => pages[0]?.id ?? 'page-main');
   const [editMode, setEditMode] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [plugins, setPlugins] = useState<WidgetPluginDto[]>([]);
+  const [builderState, setBuilderState] = useState<{ open: boolean; editingWidgetId: string | null; initialConfig: CustomWidgetConfig | null }>({
+    open: false,
+    editingWidgetId: null,
+    initialConfig: null
+  });
+
+  const loadPlugins = async () => {
+    try {
+      const res = await fetch('/api/plugins');
+      const data = await res.json();
+      if (Array.isArray(data.plugins)) setPlugins(data.plugins);
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    if (pickerOpen) void loadPlugins();
+  }, [pickerOpen]);
+
+  const handleSaveCustomWidget = (cfg: CustomWidgetConfig) => {
+    if (builderState.editingWidgetId) {
+      const nextPages = pages.map((p) => {
+        if (p.id !== activePageId) return p;
+        return {
+          ...p,
+          widgets: p.widgets.map((w) =>
+            w.id === builderState.editingWidgetId ? { ...w, title: cfg.title, accentColor: cfg.accentColor, customConfig: cfg } : w
+          )
+        };
+      });
+      onSaveHomeLayout(nextPages);
+      onToast('success', `「${cfg.title || 'カスタムウィジェット'}」を更新しました`);
+      return;
+    }
+
+    const curPage = pages.find((p) => p.id === activePageId) ?? pages[0];
+    const spot = findFreeSpot(curPage.widgets, 'custom', 4, 3);
+    if (!spot) {
+      onToast('warning', 'このページに空きスペースがありません。別のページに追加するか、既存ウィジェットを小さくしてください。');
+      return;
+    }
+    const newWidget: WidgetPlacement = {
+      id: `w-custom-${Date.now().toString(36)}`,
+      type: 'custom',
+      x: spot.x,
+      y: spot.y,
+      w: spot.w,
+      h: spot.h,
+      title: cfg.title,
+      accentColor: cfg.accentColor,
+      customConfig: cfg
+    };
+    const nextPages = pages.map((p) => (p.id === curPage.id ? { ...p, widgets: [...p.widgets, newWidget] } : p));
+    onSaveHomeLayout(nextPages);
+    onToast('success', `「${cfg.title || 'オリジナルウィジェット'}」を追加しました`);
+  };
+
+  const handleAddPluginWidget = (plugin: WidgetPluginDto) => {
+    const cfg: CustomWidgetConfig =
+      plugin.mode === 'blocks' && plugin.customConfig
+        ? { ...plugin.customConfig, title: plugin.name }
+        : {
+            mode: 'code',
+            title: plugin.name,
+            showHeader: true,
+            code: { html: plugin.html ?? '', css: plugin.css ?? '', js: plugin.js ?? '' }
+          };
+    const curPage = pages.find((p) => p.id === activePageId) ?? pages[0];
+    const spot = findFreeSpot(curPage.widgets, 'custom', plugin.defaultW, plugin.defaultH);
+    if (!spot) {
+      onToast('warning', 'このページに空きスペースがありません');
+      return;
+    }
+    const newWidget: WidgetPlacement = {
+      id: `w-plugin-${Date.now().toString(36)}`,
+      type: 'custom',
+      x: spot.x,
+      y: spot.y,
+      w: spot.w,
+      h: spot.h,
+      title: plugin.name,
+      pluginId: plugin.id,
+      customConfig: cfg
+    };
+    const nextPages = pages.map((p) => (p.id === curPage.id ? { ...p, widgets: [...p.widgets, newWidget] } : p));
+    onSaveHomeLayout(nextPages);
+    setPickerOpen(false);
+    onToast('success', `プラグイン「${plugin.name}」を追加しました`);
+  };
 
   useEffect(() => {
     if (!pickerOpen) return;
@@ -473,10 +571,13 @@ export const HomePage: React.FC<HomePageProps> = ({
                       {defaultDevice.displayName}
                     </span>
                     <input
+                      id={`home-audio-dev-${defaultDevice.id}`}
+                      name={`home-audio-dev-${defaultDevice.id}`}
                       type="range"
                       min={0}
                       max={100}
                       value={defaultDevice.volume}
+                      aria-label={`${defaultDevice.displayName} 音量`}
                       onChange={(e) => onSetDeviceVolume(defaultDevice.id, Number(e.target.value), true)}
                       className="dc-vol-range"
                     />
@@ -503,10 +604,13 @@ export const HomePage: React.FC<HomePageProps> = ({
                       {session.displayName}
                     </span>
                     <input
+                      id={`home-audio-ses-${session.key}`}
+                      name={`home-audio-ses-${session.key}`}
                       type="range"
                       min={0}
                       max={100}
                       value={session.volume}
+                      aria-label={`${session.displayName} 音量`}
                       onChange={(e) => onSetSessionVolume(session.key, Number(e.target.value), true)}
                       className="dc-vol-range"
                     />
@@ -837,6 +941,102 @@ export const HomePage: React.FC<HomePageProps> = ({
             onNavigate={onNavigate}
           />
         );
+
+      case 'game-hub':
+        return (
+          <section className="card" style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+            <GameHubWidget
+              variant={item.variant ?? 'rust'}
+              preview={isPreview}
+              onSaveClip={onSaveClip}
+              onNavigate={onNavigate}
+              onToast={onToast}
+            />
+          </section>
+        );
+
+      case 'rust-map':
+        return (
+          <section className="card" style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+            <RustLiveMapWidget preview={isPreview} compact onNavigate={onNavigate} />
+          </section>
+        );
+
+      case 'rust-events':
+        return (
+          <section className="card" style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+            <RustEventsWidget preview={isPreview} onNavigate={onNavigate} />
+          </section>
+        );
+
+      case 'rust-enemies':
+      case 'rust-timers':
+      case 'rust-plus':
+      case 'valorant-stats':
+      case 'apex-hub':
+      case 'minecraft-hub':
+      case 'playtime':
+        return (
+          <section className="card" style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+            <GameHubWidget
+              kind={item.type}
+              preview={isPreview}
+              onSaveClip={onSaveClip}
+              onNavigate={onNavigate}
+              onToast={onToast}
+            />
+          </section>
+        );
+
+      case 'custom': {
+        const cfg: CustomWidgetConfig = item.customConfig ?? {
+          mode: 'blocks',
+          title: item.title || 'オリジナルウィジェット',
+          showHeader: true,
+          columns: 2,
+          accentColor: item.accentColor || '#3b82f6',
+          blocks: [
+            { id: 'p1', kind: 'metric', colSpan: 1, label: 'CPU', metricSource: 'cpu', metricStyle: 'bar', color: '#3b82f6' },
+            { id: 'p2', kind: 'metric', colSpan: 1, label: 'GPU', metricSource: 'gpu', metricStyle: 'bar', color: '#10b981' },
+            { id: 'p3', kind: 'toggle', colSpan: 2, label: 'OBS 録画（自動起動）', toggleTarget: 'obs-record', color: '#ef4444' }
+          ]
+        };
+        return (
+          <CustomWidget
+            widgetId={item.id}
+            pluginId={item.pluginId}
+            config={cfg}
+            timeText={timeText}
+            dateText={dateText}
+            audio={audio}
+            system={system}
+            media={media}
+            obs={obs}
+            discord={discord}
+            onSetDeviceVolume={onSetDeviceVolume}
+            onSetMicMute={onSetMicMute}
+            onSetSessionVolume={onSetSessionVolume}
+            onDiscordAction={onDiscordAction}
+            onMediaAction={onMediaAction}
+            onToggleReplay={onToggleReplay}
+            onSaveClip={onSaveClip}
+            onToggleRecord={onToggleRecord}
+            onUpdateConfig={
+              isPreview
+                ? undefined
+                : (nextCfg) => {
+                    const nextPages = pages.map((p) =>
+                      p.id === activePageId
+                        ? { ...p, widgets: p.widgets.map((w) => (w.id === item.id ? { ...w, customConfig: nextCfg } : w)) }
+                        : p
+                    );
+                    onSaveHomeLayout(nextPages);
+                  }
+            }
+            onToast={onToast}
+          />
+        );
+      }
     }
   };
 
@@ -934,6 +1134,38 @@ export const HomePage: React.FC<HomePageProps> = ({
                             </option>
                           ))}
                         </select>
+                      )}
+                      {widget.type === 'game-hub' && (
+                        <select
+                          aria-label="ゲームハブ表示ゲーム"
+                          className="widget-page-move-select"
+                          style={displayRect.w <= 2 ? { maxWidth: 82 } : undefined}
+                          value={widget.variant ?? 'rust'}
+                          onChange={(e) => handleChangeWidgetVariant(widget.id, e.target.value)}
+                        >
+                          {GAME_HUB_VARIANTS.map((v) => (
+                            <option key={v.id} value={v.id}>
+                              {v.label}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      {widget.type === 'custom' && (
+                        <button
+                          type="button"
+                          className="widget-page-move-select"
+                          style={{ cursor: 'pointer', padding: '2px 8px', fontWeight: 700 }}
+                          onClick={() =>
+                            setBuilderState({
+                              open: true,
+                              editingWidgetId: widget.id,
+                              initialConfig: widget.customConfig ?? null
+                            })
+                          }
+                          title="このカスタムウィジェットを編集"
+                        >
+                          編集
+                        </button>
                       )}
                       {pages.length > 1 && (
                         <select
@@ -1113,6 +1345,66 @@ export const HomePage: React.FC<HomePageProps> = ({
               </button>
             </div>
 
+            {/* Custom Widget Builder & Installed Plugins Bar */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: 10,
+                padding: '10px 14px',
+                borderRadius: 12,
+                background: 'rgba(59, 130, 246, 0.1)',
+                border: '1px solid rgba(59, 130, 246, 0.3)',
+                marginBottom: 12,
+                flexShrink: 0
+              }}
+            >
+              <div>
+                <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--text-primary)' }}>
+                  オリジナル拡張ウィジェットを作成（ブロック合成 / HTML・CSS・JS + SDK）
+                </div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                  外部 API データ表示・PowerShell コマンド実行・マクロ・独自コードを自由に組み合わせて追加できます
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary"
+                style={{ height: 36, fontSize: 12.5 }}
+                onClick={() => {
+                  setPickerOpen(false);
+                  setBuilderState({ open: true, editingWidgetId: null, initialConfig: null });
+                }}
+              >
+                <Plus size={14} />
+                <span>新規ウィジェットを作成</span>
+              </button>
+            </div>
+
+            {plugins.length > 0 && (
+              <div style={{ marginBottom: 12, flexShrink: 0 }}>
+                <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                  インストール済みプラグイン（data/plugins/）
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {plugins.map((pl) => (
+                    <button
+                      key={pl.id}
+                      type="button"
+                      className="btn btn-secondary"
+                      style={{ height: 34, fontSize: 12 }}
+                      onClick={() => handleAddPluginWidget(pl)}
+                    >
+                      <Plus size={12} />
+                      <span>{pl.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div
               style={{
                 flex: 1,
@@ -1130,7 +1422,9 @@ export const HomePage: React.FC<HomePageProps> = ({
                     ? CALENDAR_VARIANTS
                     : meta.type === 'pc-status'
                       ? PC_STATUS_VARIANTS
-                      : null;
+                      : meta.type === 'game-hub'
+                        ? GAME_HUB_VARIANTS
+                        : null;
                 const chosenVariant = variants ? pickerVariants[meta.type] ?? variants[0].id : undefined;
 
                 // Virtual dimensions scaled crisply into the preview stage
@@ -1293,10 +1587,17 @@ export const HomePage: React.FC<HomePageProps> = ({
                         type="button"
                         className="btn btn-primary"
                         style={{ height: 32, padding: '0 12px', fontSize: 12, flexShrink: 0 }}
-                        onClick={() => handleAddWidget(meta.type, chosenVariant)}
+                        onClick={() => {
+                          if (meta.type === 'custom') {
+                            setPickerOpen(false);
+                            setBuilderState({ open: true, editingWidgetId: null, initialConfig: null });
+                          } else {
+                            handleAddWidget(meta.type, chosenVariant);
+                          }
+                        }}
                       >
                         <Plus size={13} />
-                        <span>追加</span>
+                        <span>{meta.type === 'custom' ? '作成' : '追加'}</span>
                       </button>
                     </div>
                   </div>
@@ -1306,6 +1607,31 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         </div>
       )}
+
+      <CustomWidgetBuilderModal
+        key={builderState.editingWidgetId || (builderState.open ? 'new-open' : 'closed')}
+        open={builderState.open}
+        initialConfig={builderState.initialConfig}
+        timeText={timeText}
+        dateText={dateText}
+        audio={audio}
+        system={system}
+        media={media}
+        obs={obs}
+        discord={discord}
+        onSetDeviceVolume={onSetDeviceVolume}
+        onSetMicMute={onSetMicMute}
+        onSetSessionVolume={onSetSessionVolume}
+        onDiscordAction={onDiscordAction}
+        onMediaAction={onMediaAction}
+        onToggleReplay={onToggleReplay}
+        onSaveClip={onSaveClip}
+        onToggleRecord={onToggleRecord}
+        onClose={() => setBuilderState({ open: false, editingWidgetId: null, initialConfig: null })}
+        onSaveWidget={handleSaveCustomWidget}
+        onSavedPlugin={() => void loadPlugins()}
+        onToast={onToast}
+      />
     </div>
   );
 };

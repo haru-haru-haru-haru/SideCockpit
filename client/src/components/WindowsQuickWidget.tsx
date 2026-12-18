@@ -130,7 +130,7 @@ export const WindowsQuickWidget: React.FC<WindowsQuickWidgetProps> = ({
   const isOneRow = gridH <= 1 || effH < 120;
   const isCompactH = !isOneRow && effH < 215;
   const isNarrow = effW < 300;
-  const cols = effW >= 540 ? 3 : effW >= 320 ? 2 : 1;
+  const cols = effW >= 680 ? 3 : effW >= 340 ? 2 : 1;
   const showFilterTabs = effW >= 440 && effH >= 230 && snap.monitors.length > 1;
   const showExtraActions = effW >= 680 && effH >= 320;
 
@@ -369,8 +369,9 @@ export const WindowsQuickWidget: React.FC<WindowsQuickWidgetProps> = ({
                   <div
                     style={{
                       fontSize: 12,
-                      fontWeight: w.isForeground ? 600 : 500,
-                      color: w.isForeground ? 'var(--text-primary)' : 'rgba(249, 250, 251, 0.88)',
+                      fontWeight: w.isForeground ? 700 : 500,
+                      color: 'var(--text-primary)',
+                      opacity: w.isForeground ? 1 : 0.88,
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',
                       whiteSpace: 'nowrap'
@@ -393,7 +394,7 @@ export const WindowsQuickWidget: React.FC<WindowsQuickWidgetProps> = ({
                         style={{
                           padding: '0px 5px',
                           borderRadius: 9999,
-                          background: 'rgba(255, 255, 255, 0.06)',
+                          background: 'var(--accent-muted)',
                           color: 'var(--text-secondary)',
                           fontSize: 9.5,
                           fontWeight: 500,
@@ -409,7 +410,7 @@ export const WindowsQuickWidget: React.FC<WindowsQuickWidgetProps> = ({
 
               <div className="win-row-actions">
                 <button
-                  className="ghost-btn"
+                  className="ghost-btn win-row-touch-hide"
                   onClick={() => void act('focus', { hwnd: w.hwnd })}
                 >
                   前面
@@ -418,7 +419,7 @@ export const WindowsQuickWidget: React.FC<WindowsQuickWidgetProps> = ({
                 {otherMonitors.slice(0, 2).map((mon) => (
                   <button
                     key={mon.index}
-                    className="ghost-btn"
+                    className="ghost-btn win-row-touch-hide"
                     style={{ maxWidth: 74, overflow: 'hidden', textOverflow: 'ellipsis' }}
                     onClick={() => void act('move-monitor', { hwnd: w.hwnd, monitorIndex: mon.index })}
                   >
@@ -428,7 +429,7 @@ export const WindowsQuickWidget: React.FC<WindowsQuickWidgetProps> = ({
 
                 {showExtraActions && (
                   <button
-                    className="ghost-btn ghost-btn-icon"
+                    className="ghost-btn ghost-btn-icon win-row-touch-hide"
                     onClick={() => void act(w.isMinimized ? 'focus' : 'minimize', { hwnd: w.hwnd })}
                     title={w.isMinimized ? '復元' : '最小化'}
                   >

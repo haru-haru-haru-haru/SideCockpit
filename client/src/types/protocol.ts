@@ -1,5 +1,6 @@
 export type PageId =
   | 'home'
+  | 'gamehub'
   | 'audio'
   | 'discord'
   | 'calendar'
@@ -189,6 +190,9 @@ export interface ObsSettings {
   host: string;
   port: number;
   password: string;
+  autoLaunchOnAction?: boolean;
+  executablePath?: string;
+  launchMinimizedToTray?: boolean;
 }
 
 export interface DiscordInstanceConfig {
@@ -480,7 +484,117 @@ export type WidgetType =
   | 'obs'
   | 'windows-quick'
   | 'calendar'
-  | 'timer';
+  | 'timer'
+  | 'game-hub'
+  | 'rust-map'
+  | 'rust-events'
+  | 'rust-enemies'
+  | 'rust-timers'
+  | 'rust-plus'
+  | 'valorant-stats'
+  | 'apex-hub'
+  | 'minecraft-hub'
+  | 'playtime'
+  | 'custom';
+
+export type CustomActionKind =
+  | 'hotkey'
+  | 'launch'
+  | 'command'
+  | 'webhook'
+  | 'obs-record'
+  | 'obs-clip'
+  | 'obs-replay'
+  | 'discord-mute'
+  | 'discord-deafen'
+  | 'discord-ptb-mute'
+  | 'media-toggle'
+  | 'media-next'
+  | 'media-prev';
+
+export type CustomMetricSource =
+  | 'cpu'
+  | 'cpu-temp'
+  | 'gpu'
+  | 'gpu-temp'
+  | 'ram'
+  | 'net-down'
+  | 'net-up'
+  | 'ping'
+  | 'clock'
+  | 'date'
+  | 'media'
+  | 'obs-rec'
+  | 'discord-vc';
+
+export type CustomToggleTarget =
+  | 'obs-record'
+  | 'obs-replay'
+  | 'discord-mute'
+  | 'discord-ptb-mute'
+  | 'mic-mute';
+
+export interface CustomWidgetBlock {
+  id: string;
+  kind: 'metric' | 'api-value' | 'action' | 'slider' | 'toggle' | 'text' | 'checklist';
+  colSpan?: number; // 1..4
+  label?: string;
+  color?: string;
+  // metric
+  metricSource?: CustomMetricSource;
+  metricStyle?: 'number' | 'bar' | 'badge';
+  // api-value
+  apiUrl?: string;
+  apiJsonPath?: string;
+  apiUnit?: string;
+  apiRefreshSec?: number;
+  // action
+  actionKind?: CustomActionKind;
+  actionValue?: string;
+  actionBody?: string;
+  actionMethod?: 'GET' | 'POST';
+  // slider
+  sliderTarget?: 'master' | string; // 'master' or process/session key
+  // toggle
+  toggleTarget?: CustomToggleTarget;
+  // text
+  textTemplate?: string;
+  fontSize?: number;
+  // checklist
+  items?: Array<{ id: string; text: string; done: boolean }>;
+}
+
+export interface CustomWidgetConfig {
+  mode: 'blocks' | 'code';
+  title: string;
+  showHeader?: boolean;
+  columns?: number; // 1..4
+  accentColor?: string;
+  background?: string;
+  borderColor?: string;
+  blocks?: CustomWidgetBlock[];
+  code?: {
+    html: string;
+    css: string;
+    js: string;
+  };
+}
+
+export interface WidgetPluginDto {
+  id: string;
+  name: string;
+  description: string;
+  author: string;
+  version: string;
+  defaultW: number;
+  defaultH: number;
+  mode: 'code' | 'blocks';
+  html?: string | null;
+  css?: string | null;
+  js?: string | null;
+  customConfig?: CustomWidgetConfig | null;
+  updatedAtUtc: string;
+}
 
 export interface WidgetPlacement {
   id: string;
@@ -490,6 +604,10 @@ export interface WidgetPlacement {
   w: number;
   h: number;
   variant?: string | null;
+  title?: string | null;
+  accentColor?: string | null;
+  pluginId?: string | null;
+  customConfig?: CustomWidgetConfig | null;
 }
 
 export interface HomeBoardPage {

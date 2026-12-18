@@ -82,6 +82,7 @@ if (enableTray)
 builder.WebHost.UseUrls($"http://0.0.0.0:{listenPort}");
 
 builder.Services.AddSingleton(configStore);
+builder.Services.AddSingleton(new WidgetPluginService(AppContext.BaseDirectory));
 builder.Services.AddSingleton<PinAuthService>();
 builder.Services.AddSingleton<RealtimeHub>();
 builder.Services.AddSingleton<AudioService>();
@@ -94,6 +95,13 @@ builder.Services.AddSingleton<ObsWebSocketService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ObsWebSocketService>());
 builder.Services.AddSingleton<GameModeService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<GameModeService>());
+builder.Services.AddSingleton(sp => new GameHubService(
+    sp.GetRequiredService<ConfigStore>(),
+    sp.GetRequiredService<GameModeService>(),
+    sp.GetRequiredService<AudioService>(),
+    sp.GetRequiredService<MediaService>(),
+    AppContext.BaseDirectory));
+builder.Services.AddHostedService(sp => sp.GetRequiredService<GameHubService>());
 builder.Services.AddSingleton<WindowManagerService>();
 builder.Services.AddSingleton<MonitorControlService>();
 builder.Services.AddSingleton<DiscordScreenShareAutomation>();
@@ -1415,7 +1423,304 @@ app.MapPost("/api/system/exit", (IHostApplicationLifetime lifetime) =>
     return Results.Ok(new { ok = true, message = "SideCockpit を終了しています..." });
 });
 
+// Extensible Widget Plugins & Custom Widget Action / External API Proxy
+app.MapGet("/api/plugins", (WidgetPluginService plugins) =>
+    Results.Ok(new { plugins = plugins.ListPlugins(), pluginsDir = plugins.PluginsRoot }));
+
+app.MapPost("/api/plugins", (SaveWidgetPluginRequest req, WidgetPluginService plugins) =>
+{
+    if (string.IsNullOrWhiteSpace(req.Name) && string.IsNullOrWhiteSpace(req.Id))
+        return Results.BadRequest(new { ok = false, message = "プラグイン名を入力してください" });
+    var saved = plugins.SavePlugin(req);
+    return Results.Ok(new { ok = true, plugin = saved });
+});
+
+app.MapDelete("/api/plugins/{id}", (string id, WidgetPluginService plugins) =>
+{
+    bool deleted = plugins.DeletePlugin(id);
+    return deleted
+        ? Results.Ok(new { ok = true })
+        : Results.NotFound(new { ok = false, message = "プラグインが見つかりません" });
+});
+
+app.MapGet("/api/plugins/{id}/storage", (string id, WidgetPluginService plugins) =>
+    Results.Ok(new { ok = true, data = plugins.GetStorage(id) }));
+
+app.MapPut("/api/plugins/{id}/storage", (string id, JsonElement body, WidgetPluginService plugins) =>
+{
+    bool ok = plugins.SaveStorage(id, body);
+    return ok
+        ? Results.Ok(new { ok = true })
+        : Results.BadRequest(new { ok = false, message = "ストレージ保存に失敗しました（上限 256KB）" });
+});
+
+app.MapPost("/api/custom-widget/action", async (CustomWidgetActionRequest req) =>
+{
+    static async Task<(bool ok, string message, string? output)> RunSingleAsync(CustomWidgetActionRequest item)
+    {
+        string kind = (item.Kind ?? string.Empty).Trim().ToLowerInvariant();
+        if (kind == "hotkey")
+        {
+            if (string.IsNullOrWhiteSpace(item.Value))
+                return (false, "ホットキーが指定されていません", null);
+            var (ok, msg) = InputSender.SendShortcut(item.Value.Trim());
+            return (ok, msg, null);
+        }
+        if (kind == "launch")
+        {
+            if (string.IsNullOrWhiteSpace(item.Value))
+                return (false, "起動対象が指定されていません", null);
+            try
+            {
+                var psi = new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = item.Value.Trim(),
+                    Arguments = item.Arguments ?? string.Empty,
+                    UseShellExecute = true
+                };
+                System.Diagnostics.Process.Start(psi);
+                return (true, $"起動しました: {item.Value.Trim()}", null);
+            }
+            catch (Exception ex)
+            {
+                return (false, $"起動に失敗しました: {ex.Message}", null);
+            }
+        }
+        if (kind == "webhook")
+        {
+            if (string.IsNullOrWhiteSpace(item.Value) || !Uri.TryCreate(item.Value.Trim(), UriKind.Absolute, out var uri)
+                || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+                return (false, "有効な http:// または https:// URL を指定してください", null);
+
+            try
+            {
+                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+                string methodStr = string.Equals(item.Method, "GET", StringComparison.OrdinalIgnoreCase) ? "GET" : "POST";
+                using var httpReq = new HttpRequestMessage(new HttpMethod(methodStr), uri);
+                if (item.Headers is not null)
+                {
+                    foreach (var kv in item.Headers)
+                        httpReq.Headers.TryAddWithoutValidation(kv.Key, kv.Value);
+                }
+                if (methodStr == "POST" && !string.IsNullOrEmpty(item.Body))
+                {
+                    httpReq.Content = new StringContent(item.Body, Encoding.UTF8, "application/json");
+                }
+                using var resp = await http.SendAsync(httpReq);
+                string respText = await resp.Content.ReadAsStringAsync();
+                if (respText.Length > 1000) respText = respText[..1000];
+                return (resp.IsSuccessStatusCode, $"Webhook {(int)resp.StatusCode}", respText);
+            }
+            catch (Exception ex)
+            {
+                return (false, $"Webhook エラー: {ex.Message}", null);
+            }
+        }
+        if (kind == "command")
+        {
+            if (string.IsNullOrWhiteSpace(item.Value))
+                return (false, "実行コマンドが指定されていません", null);
+            try
+            {
+                var psi = new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = "powershell.exe",
+                    Arguments = $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"{item.Value.Replace("\"", "\\\"")}\"",
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    StandardOutputEncoding = Encoding.UTF8,
+                    StandardErrorEncoding = Encoding.UTF8
+                };
+                using var proc = System.Diagnostics.Process.Start(psi);
+                if (proc is null) return (false, "プロセスの起動に失敗しました", null);
+
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                Task<string> stdoutTask = proc.StandardOutput.ReadToEndAsync(cts.Token);
+                Task<string> stderrTask = proc.StandardError.ReadToEndAsync(cts.Token);
+                await proc.WaitForExitAsync(cts.Token);
+                string stdout = (await stdoutTask).Trim();
+                string stderr = (await stderrTask).Trim();
+                if (stdout.Length > 1500) stdout = stdout[..1500];
+                if (stderr.Length > 1000) stderr = stderr[..1000];
+
+                bool ok = proc.ExitCode == 0;
+                string summary = ok
+                    ? (string.IsNullOrEmpty(stdout) ? "コマンドを実行しました" : stdout)
+                    : (string.IsNullOrEmpty(stderr) ? $"終了コード {proc.ExitCode}" : stderr);
+                return (ok, summary, stdout);
+            }
+            catch (OperationCanceledException)
+            {
+                return (false, "コマンド実行がタイムアウトしました（10秒）", null);
+            }
+            catch (Exception ex)
+            {
+                return (false, $"コマンド実行エラー: {ex.Message}", null);
+            }
+        }
+        return (false, $"未対応のアクション種別です: {item.Kind}", null);
+    }
+
+    if (string.Equals(req.Kind, "macro", StringComparison.OrdinalIgnoreCase) && req.Steps is { Count: > 0 })
+    {
+        var outputs = new List<string>();
+        foreach (var step in req.Steps.Take(12))
+        {
+            if (step.DelayMs is > 0)
+            {
+                await Task.Delay(Math.Clamp(step.DelayMs.Value, 0, 5000));
+            }
+            var (ok, msg, output) = await RunSingleAsync(step);
+            if (!ok) return Results.Ok(new { ok = false, message = msg, output });
+            if (!string.IsNullOrWhiteSpace(output)) outputs.Add(output);
+        }
+        return Results.Ok(new { ok = true, message = $"マクロ（{req.Steps.Count} ステップ）を実行しました", output = string.Join("\n", outputs) });
+    }
+
+    var res = await RunSingleAsync(req);
+    return Results.Ok(new { ok = res.ok, message = res.message, output = res.output });
+});
+
+app.MapPost("/api/custom-widget/fetch", async (CustomWidgetFetchRequest req) =>
+{
+    if (string.IsNullOrWhiteSpace(req.Url) || !Uri.TryCreate(req.Url.Trim(), UriKind.Absolute, out var uri)
+        || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+    {
+        return Results.BadRequest(new { ok = false, message = "http:// または https:// URL を指定してください" });
+    }
+
+    try
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+        string method = string.IsNullOrWhiteSpace(req.Method) ? "GET" : req.Method.Trim().ToUpperInvariant();
+        using var httpReq = new HttpRequestMessage(new HttpMethod(method), uri);
+        httpReq.Headers.UserAgent.ParseAdd("SideCockpit-Widget/1.0");
+        if (req.Headers is not null)
+        {
+            foreach (var kv in req.Headers)
+                httpReq.Headers.TryAddWithoutValidation(kv.Key, kv.Value);
+        }
+        if (method != "GET" && method != "HEAD" && !string.IsNullOrEmpty(req.Body))
+        {
+            httpReq.Content = new StringContent(req.Body, Encoding.UTF8, "application/json");
+        }
+
+        using var resp = await http.SendAsync(httpReq);
+        string body = await resp.Content.ReadAsStringAsync();
+        if (body.Length > 256 * 1024) body = body[..(256 * 1024)];
+
+        JsonElement? parsedJson = null;
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            parsedJson = doc.RootElement.Clone();
+        }
+        catch { }
+
+        return Results.Ok(new
+        {
+            ok = resp.IsSuccessStatusCode,
+            status = (int)resp.StatusCode,
+            json = parsedJson,
+            text = parsedJson.HasValue ? null : body
+        });
+    }
+    catch (Exception ex)
+    {
+        return Results.Ok(new { ok = false, status = 0, message = ex.Message });
+    }
+});
+
 // Auto-update APIs (GitHub Releases)
+// Game Hub APIs (Rust / VALORANT / Apex / Minecraft / Playtime)
+app.MapGet("/api/gamehub/config", (ConfigStore store, GameHubService hub) =>
+    Results.Ok(new { config = store.GetSnapshot().GameHub, clutchActive = hub.IsClutchActive }));
+
+app.MapPut("/api/gamehub/config", (GameHubSettings next, ConfigStore store) =>
+{
+    store.Update(c => c.GameHub = next ?? new GameHubSettings());
+    return Results.Ok(new { ok = true, config = store.GetSnapshot().GameHub });
+});
+
+app.MapGet("/api/gamehub/playtime", (GameHubService hub) => Results.Ok(hub.GetPlaytimeSummary()));
+
+app.MapGet("/api/gamehub/game-icons/{game}", (string game, HttpContext ctx) =>
+{
+    ctx.Response.Headers["Cache-Control"] = "public, max-age=3600";
+    byte[]? png = GameHubService.TryExtractLocalGameIconPng(game);
+    if (png is not null && png.Length > 0)
+        return Results.File(png, "image/png");
+
+    string key = (game ?? string.Empty).Trim().ToLowerInvariant();
+    string svg = key switch
+    {
+        "rust" => "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='6' fill='#7c2d12'/><circle cx='12' cy='12' r='5' fill='none' stroke='#fb923c' stroke-width='2.4' stroke-dasharray='3.2 2'/><circle cx='12' cy='12' r='2' fill='#fed7aa'/></svg>",
+        "valorant" => "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='6' fill='#881337'/><path d='M5 7l5.5 10h2.8L7.8 7H5zm14 0h-2.8l-3.2 5.8h2.8L19 7z' fill='#fda4af'/></svg>",
+        "apex" => "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='6' fill='#7f1d1d'/><path d='M12 4.5L5.5 18.5h3.2l3.3-7.2 3.3 7.2h3.2L12 4.5z' fill='#fca5a5'/></svg>",
+        _ => "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='6' fill='#14532d'/><rect x='4' y='4' width='16' height='6' rx='1.5' fill='#4ade80'/><rect x='4' y='10' width='16' height='10' rx='1.5' fill='#92400e'/><rect x='7' y='10' width='3' height='3' fill='#4ade80'/><rect x='14' y='10' width='3' height='2' fill='#4ade80'/></svg>"
+    };
+    return Results.Content(svg, "image/svg+xml; charset=utf-8");
+});
+
+app.MapPost("/api/gamehub/clutch-toggle", async (GameHubService hub) =>
+{
+    var (ok, active, message) = await hub.ToggleClutchModeAsync();
+    return Results.Ok(new { ok, active, message });
+});
+
+app.MapGet("/api/gamehub/rust/server", async (string? serverId, GameHubService hub) =>
+    Results.Ok(await hub.GetRustBattleMetricsAsync(serverId)));
+
+app.MapPost("/api/gamehub/rust/plus/switch", async (RustPlusSwitchReq req, GameHubService hub) =>
+{
+    var (ok, message) = await hub.SendRustPlusSwitchAsync(req.EntityId, req.Value);
+    return Results.Ok(new { ok, message });
+});
+
+app.MapGet("/api/gamehub/rust/plus/map", async (bool? refresh, GameHubService hub) =>
+    Results.Ok(await hub.GetRustPlusMapAsync(refresh == true)));
+
+app.MapGet("/api/gamehub/rust/plus/live", async (GameHubService hub) =>
+    Results.Ok(await hub.GetRustPlusLiveStateAsync()));
+
+app.MapPost("/api/gamehub/rust/plus/auto-pair/start", (GameHubService hub) =>
+    Results.Ok(hub.StartRustPlusAutoPairing()));
+
+app.MapPost("/api/gamehub/rust/plus/auto-pair/stop", (GameHubService hub) =>
+{
+    hub.StopRustPlusAutoPairing();
+    return Results.Ok(hub.GetRustPlusPairingStatus());
+});
+
+app.MapPost("/api/gamehub/rust/plus/auto-pair/reset-auth", (GameHubService hub) =>
+    Results.Ok(hub.ResetRustPlusAuth()));
+
+app.MapPost("/api/gamehub/rust/plus/refresh-token", async (GameHubService hub) =>
+    Results.Ok(await hub.RefreshRustPlusTokenAsync()));
+
+app.MapGet("/api/gamehub/rust/plus/auto-pair/status", (GameHubService hub) =>
+    Results.Ok(hub.GetRustPlusPairingStatus()));
+
+app.MapGet("/api/gamehub/valorant/stats", async (GameHubService hub) =>
+    Results.Ok(await hub.GetValorantStatsAsync()));
+
+app.MapGet("/api/gamehub/apex/map", async (GameHubService hub) =>
+    Results.Ok(await hub.GetApexMapRotationAsync()));
+
+app.MapGet("/api/gamehub/apex/stats", async (GameHubService hub) =>
+    Results.Ok(await hub.GetApexPlayerAndSquadAsync()));
+
+app.MapPost("/api/gamehub/minecraft/ping", async (MinecraftPingReq req, GameHubService hub) =>
+    Results.Ok(await hub.PingMinecraftServerAsync(req.Host, req.Port <= 0 ? 25565 : req.Port)));
+
+app.MapPost("/api/gamehub/minecraft/rcon", async (MinecraftRconReq req, GameHubService hub) =>
+{
+    var (ok, output) = await hub.ExecuteMinecraftRconAsync(req.Host, req.RconPort <= 0 ? 25575 : req.RconPort, req.Password ?? string.Empty, req.Command);
+    return Results.Ok(new { ok, output });
+});
+
 app.MapGet("/api/update/status", (AppUpdateService updater) => Results.Ok(updater.GetStatus()));
 
 app.MapPost("/api/update/check", async (AppUpdateService updater, CancellationToken ct) =>
@@ -1565,7 +1870,26 @@ internal sealed record AutoStartReq(string Mode);
 internal sealed record MonitorToggleReq(string Key, bool Enabled);
 internal sealed record MonitorPrimaryReq(string Key);
 internal sealed record KillProcessReq(int Pid);
-internal sealed record UpdateConfigReq(bool Enabled, string GitHubRepo, bool CheckOnStartup, bool IncludePrerelease);
+internal sealed record UpdateConfigReq(bool Enabled, string GitHubRepo, bool CheckOnStartup, bool IncludePrerelease, bool AutoInstall = true);
 internal sealed record DiscordAuthorizeReq(string? ClientId, string? ClientSecret, string? RedirectUri);
 internal sealed record DiscordPtbModeReq(bool EnablePtb);
 internal sealed record SetupCompletedReq(bool Completed);
+internal sealed record CustomWidgetActionRequest(
+    string Kind,
+    string? Value = null,
+    string? Arguments = null,
+    string? Method = null,
+    string? Body = null,
+    Dictionary<string, string>? Headers = null,
+    int? DelayMs = null,
+    List<CustomWidgetActionRequest>? Steps = null
+);
+internal sealed record CustomWidgetFetchRequest(
+    string Url,
+    string? Method = null,
+    string? Body = null,
+    Dictionary<string, string>? Headers = null
+);
+internal sealed record RustPlusSwitchReq(uint EntityId, bool Value);
+internal sealed record MinecraftPingReq(string Host, int Port = 25565);
+internal sealed record MinecraftRconReq(string Host, int RconPort, string? Password, string Command);

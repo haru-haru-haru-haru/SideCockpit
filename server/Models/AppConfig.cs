@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace IpadPcServer.Models;
 
 public sealed class DeviceDisplayConfig
@@ -14,6 +16,9 @@ public sealed class ObsSettings
     public string Host { get; set; } = "127.0.0.1";
     public int Port { get; set; } = 4455;
     public string Password { get; set; } = string.Empty;
+    public bool AutoLaunchOnAction { get; set; } = true;
+    public string ExecutablePath { get; set; } = string.Empty;
+    public bool LaunchMinimizedToTray { get; set; } = false;
 }
 
 public sealed class DiscordInstanceConfig
@@ -118,6 +123,10 @@ public sealed class WidgetPlacement
     public int W { get; set; } = 3;
     public int H { get; set; } = 2;
     public string? Variant { get; set; }
+    public string? Title { get; set; }
+    public string? AccentColor { get; set; }
+    public string? PluginId { get; set; }
+    public JsonElement? CustomConfig { get; set; }
 }
 
 public sealed class HomeBoardPage
@@ -180,6 +189,118 @@ public sealed class SecuritySettings
     public string AccessToken { get; set; } = string.Empty;
 }
 
+public sealed class RustSmartSwitchConfig
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N")[..8];
+    public string Name { get; set; } = "スマートスイッチ";
+    public uint EntityId { get; set; }
+}
+
+public sealed class RustEnemyNote
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N")[..8];
+    public string PlayerName { get; set; } = string.Empty;
+    public string BaseGrid { get; set; } = string.Empty;
+    /// <summary> "low" | "medium" | "high" | "critical" </summary>
+    public string ThreatLevel { get; set; } = "medium";
+    public string PartyName { get; set; } = string.Empty;
+    public string PartyColor { get; set; } = string.Empty;
+    public string Notes { get; set; } = string.Empty;
+    public string UpdatedAtUtc { get; set; } = DateTime.UtcNow.ToString("O");
+}
+
+public sealed class RustCustomTimerConfig
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N")[..8];
+    public string Label { get; set; } = "タイマー";
+    public int DurationSec { get; set; } = 900;
+}
+
+public sealed class RustHubSettings
+{
+    public string BattleMetricsServerId { get; set; } = string.Empty;
+    public string RustPlusServerId { get; set; } = string.Empty;
+    public string RustPlusServerName { get; set; } = string.Empty;
+    public string RustPlusHost { get; set; } = string.Empty;
+    public int RustPlusPort { get; set; } = 28082;
+    public string RustPlusSteamId { get; set; } = string.Empty;
+    public string RustPlusToken { get; set; } = string.Empty;
+    public List<RustSmartSwitchConfig> SmartSwitches { get; set; } = new();
+    public List<RustEnemyNote> Enemies { get; set; } = new();
+    public List<RustCustomTimerConfig>? CustomTimers { get; set; }
+}
+
+public sealed class ValorantHubSettings
+{
+    public string RiotName { get; set; } = string.Empty;
+    public string RiotTag { get; set; } = string.Empty;
+    public string Region { get; set; } = "ap";
+    public string ApiKey { get; set; } = string.Empty;
+}
+
+public sealed class ApexFriendConfig
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N")[..8];
+    public string PlayerName { get; set; } = string.Empty;
+    public string Platform { get; set; } = "PC";
+}
+
+public sealed class ApexSessionPoint
+{
+    public string TimeLabel { get; set; } = string.Empty;
+    public int Rp { get; set; }
+    public int Delta { get; set; }
+}
+
+public sealed class ApexHubSettings
+{
+    public string PlayerName { get; set; } = string.Empty;
+    public string PlayerUid { get; set; } = string.Empty;
+    public string Platform { get; set; } = "PC";
+    public string ApiKey { get; set; } = string.Empty;
+    public int TargetRankRp { get; set; } = 16000;
+    public List<ApexFriendConfig> Friends { get; set; } = new();
+    public List<ApexSessionPoint> SessionPoints { get; set; } = new();
+}
+
+public sealed class MinecraftServerConfig
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N")[..8];
+    public string Name { get; set; } = "My Minecraft Server";
+    public string Host { get; set; } = "127.0.0.1";
+    public int Port { get; set; } = 25565;
+    public int RconPort { get; set; } = 25575;
+    public string RconPassword { get; set; } = string.Empty;
+}
+
+public sealed class MinecraftCoordBookmark
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N")[..8];
+    public string Name { get; set; } = string.Empty;
+    public string WorldName { get; set; } = "メインワールド";
+    /// <summary> "overworld" | "nether" | "end" </summary>
+    public string Dimension { get; set; } = "overworld";
+    public int X { get; set; }
+    public int Y { get; set; } = 64;
+    public int Z { get; set; }
+    public string Note { get; set; } = string.Empty;
+}
+
+public sealed class MinecraftHubSettings
+{
+    public List<MinecraftServerConfig> Servers { get; set; } = new();
+    public List<MinecraftCoordBookmark> Bookmarks { get; set; } = new();
+}
+
+public sealed class GameHubSettings
+{
+    public bool AutoSwitchPageOnGameLaunch { get; set; } = true;
+    public RustHubSettings Rust { get; set; } = new();
+    public ValorantHubSettings Valorant { get; set; } = new();
+    public ApexHubSettings Apex { get; set; } = new();
+    public MinecraftHubSettings Minecraft { get; set; } = new();
+}
+
 public sealed class AppConfig
 {
     public int Port { get; set; } = 5123;
@@ -191,6 +312,7 @@ public sealed class AppConfig
     public CalendarSettings Calendar { get; set; } = new();
     public GameModeSettings GameMode { get; set; } = new();
     public UpdateSettings Update { get; set; } = new();
+    public GameHubSettings GameHub { get; set; } = new();
     public Dictionary<string, DeviceDisplayConfig> Devices { get; set; } = new();
     public List<string> HiddenSessions { get; set; } = new();
     public List<string> SessionPriorityOrder { get; set; } = new();
