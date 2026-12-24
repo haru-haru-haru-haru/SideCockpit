@@ -10,6 +10,8 @@
     <a href="https://github.com/haru-haru-haru-haru/SideCockpit/releases/latest"><strong>📦 最新リリース (.exe / .zip)</strong></a>
     &nbsp;•&nbsp;
     <a href="./docs/PRIVACY_POLICY.md"><strong>🔒 プライバシーポリシー</strong></a>
+    &nbsp;•&nbsp;
+    <a href="./README.en.md"><strong>🇬🇧 English</strong></a>
   </p>
   <p>
     <img src="https://img.shields.io/github/v/release/haru-haru-haru-haru/SideCockpit?label=Latest%20Release&color=38bdf8&style=flat-square" alt="Latest Release" />
