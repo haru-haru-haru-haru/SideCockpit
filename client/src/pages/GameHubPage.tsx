@@ -25,6 +25,7 @@ import { computeApexDivisionProgress, computeValorantRrPercent } from '../utils/
 import { GameIcon } from '../components/GameIcon';
 import { RustEventsWidget } from '../components/RustEventsWidget';
 import { RustLiveMapWidget } from '../components/RustLiveMapWidget';
+import { fetchGameHubJson } from '../utils/gameHubCache';
 
 type HubTab = 'rust' | 'valorant' | 'apex' | 'minecraft' | 'playtime';
 
@@ -37,12 +38,52 @@ interface RustSmartSwitchConfig {
 interface RustEnemyNote {
   id: string;
   playerName: string;
+  battleMetricsPlayerId?: string;
+  steamId?: string;
   baseGrid: string;
   threatLevel: 'low' | 'medium' | 'high' | 'critical';
   partyName: string;
   partyColor?: string;
   notes: string;
   updatedAtUtc: string;
+}
+
+interface RustServerPlayer {
+  id: string;
+  battleMetricsPlayerId?: string;
+  steamId?: string;
+  name: string;
+  source: 'team' | 'battlemetrics';
+  online: boolean;
+  isAfk: boolean;
+  afkMinutes: number;
+  onlineMinutes?: number | null;
+  sessionStartUtc?: string | null;
+}
+
+interface RustEnemyLiveStatus {
+  status: 'online' | 'afk' | 'offline' | 'unknown';
+  isAfk?: boolean;
+  afkMinutes?: number;
+  afkSource?: 'position' | 'none';
+  onlineMinutes?: number | null;
+  longSession?: boolean;
+  lastSeenUtc?: string | null;
+  source?: string;
+}
+
+interface RustPlayersPayload {
+  ok: boolean;
+  serverName?: string;
+  battleMetricsServerId?: string;
+  battleMetricsOk?: boolean;
+  battleMetricsMessage?: string | null;
+  onlineCount?: number;
+  listedCount?: number;
+  teamCount?: number;
+  updatedAtUtc?: string;
+  players: RustServerPlayer[];
+  enemyStatuses: Record<string, RustEnemyLiveStatus>;
 }
 
 interface ApexFriendConfig {
@@ -203,12 +244,26 @@ export const GameHubPage: React.FC<GameHubPageProps> = ({
   const [rustCycleSec, setRustCycleSec] = useState(0);
   const [rustCycleRunning, setRustCycleRunning] = useState(false);
   const [bmInfo, setBmInfo] = useState<Record<string, unknown> | null>(null);
+  const [rustPlayers, setRustPlayers] = useState<RustPlayersPayload | null>(null);
+  const [rustPlayersLoading, setRustPlayersLoading] = useState(false);
+  const [serverPlayerSearch, setServerPlayerSearch] = useState('');
+  const [enemyOnlineOnly, setEnemyOnlineOnly] = useState(false);
   const [enemyPartyFilter, setEnemyPartyFilter] = useState<string>('ALL');
-  const [enemyDraft, setEnemyDraft] = useState({ playerName: '', baseGrid: '', threatLevel: 'medium' as RustEnemyNote['threatLevel'], partyName: '', partyColor: '#ef4444', notes: '' });
+  const [enemyDraft, setEnemyDraft] = useState({
+    playerName: '',
+    battleMetricsPlayerId: '',
+    steamId: '',
+    baseGrid: '',
+    threatLevel: 'medium' as RustEnemyNote['threatLevel'],
+    partyName: '',
+    partyColor: '#ef4444',
+    notes: ''
+  });
   const [switchDraft, setSwitchDraft] = useState({ name: '', entityId: '' });
   const [rustPairJson, setRustPairJson] = useState('');
   const [pairStatus, setPairStatus] = useState<{ state: string; message: string; lastLog?: string } | null>(null);
   const [pairBusy, setPairBusy] = useState(false);
+  const [confirmResetRustAuth, setConfirmResetRustAuth] = useState(false);
   const rustSetupRef = React.useRef<HTMLDivElement | null>(null);
 
   // VALORANT state
@@ -439,10 +494,61 @@ export const GameHubPage: React.FC<GameHubPageProps> = ({
     return Array.from(map.entries());
   }, [cfg.rust.enemies]);
 
+  const loadRustPlayers = useCallback(async (force = false) => {
+    setRustPlayersLoading(true);
+    try {
+      const data = await fetchGameHubJson<RustPlayersPayload>(
+        `/api/gamehub/rust/players${force ? '?refresh=true' : ''}`,
+        { ttlMs: 20000, force, timeoutMs: 12000 }
+      );
+      if (data) setRustPlayers(data);
+    } catch {
+      // ignore transient error
+    } finally {
+      setRustPlayersLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (tab !== 'rust') return;
+    void loadRustPlayers(false);
+    const id = window.setInterval(() => void loadRustPlayers(false), 30000);
+    return () => window.clearInterval(id);
+  }, [tab, loadRustPlayers]);
+
   const filteredEnemies = useMemo(() => {
-    if (enemyPartyFilter === 'ALL') return cfg.rust.enemies;
-    return cfg.rust.enemies.filter((e) => (e.partyName.trim() || 'ソロ') === enemyPartyFilter);
-  }, [cfg.rust.enemies, enemyPartyFilter]);
+    return cfg.rust.enemies.filter((e) => {
+      if (enemyPartyFilter !== 'ALL' && (e.partyName.trim() || 'ソロ') !== enemyPartyFilter) return false;
+      if (enemyOnlineOnly) {
+        const st = rustPlayers?.enemyStatuses?.[e.id]?.status;
+        if (st !== 'online' && st !== 'afk') return false;
+      }
+      return true;
+    });
+  }, [cfg.rust.enemies, enemyPartyFilter, enemyOnlineOnly, rustPlayers]);
+
+  const filteredServerPlayers = useMemo(() => {
+    const list = rustPlayers?.players ?? [];
+    const q = serverPlayerSearch.trim().toLowerCase();
+    const filtered = q ? list.filter((p) => p.name.toLowerCase().includes(q)) : list;
+    return filtered.slice(0, 40);
+  }, [rustPlayers, serverPlayerSearch]);
+
+  const fmtOnlineMin = (min?: number | null) => {
+    if (min == null || min < 0) return '';
+    const h = Math.floor(min / 60);
+    const m = min % 60;
+    return h > 0 ? `${h}時間${m}分` : `${m}分`;
+  };
+
+  const fmtRelativeAgo = (iso?: string | null) => {
+    if (!iso) return '';
+    const diffMin = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
+    if (diffMin < 1) return 'たった今';
+    if (diffMin < 60) return `${diffMin}分前`;
+    const h = Math.floor(diffMin / 60);
+    return `${h}時間${diffMin % 60}分前`;
+  };
 
   const threatColor = (t: RustEnemyNote['threatLevel']) =>
     t === 'critical' ? '#ef4444' : t === 'high' ? '#f59e0b' : t === 'medium' ? '#3b82f6' : '#10b981';
@@ -673,12 +779,21 @@ export const GameHubPage: React.FC<GameHubPageProps> = ({
                 )}
                 <button
                   type="button"
-                  className="btn btn-secondary"
+                  className={`btn ${confirmResetRustAuth ? 'btn-danger' : 'btn-secondary'}`}
                   style={{ height: 28, fontSize: 11, padding: '0 10px' }}
                   disabled={pairBusy}
-                  onClick={() => void handleResetRustAuth()}
+                  title="※ 頻繁にやり直すと Facepunch 側の通知登録レート制限（429）にかかるため、本当に必要な時のみ使用してください"
+                  onClick={() => {
+                    if (confirmResetRustAuth) {
+                      setConfirmResetRustAuth(false);
+                      void handleResetRustAuth();
+                    } else {
+                      setConfirmResetRustAuth(true);
+                      window.setTimeout(() => setConfirmResetRustAuth(false), 4000);
+                    }
+                  }}
                 >
-                  Steam 認証をやり直す
+                  {confirmResetRustAuth ? '本当にリセット？（429注意）' : 'Steam 認証をやり直す'}
                 </button>
               </div>
 
@@ -956,8 +1071,16 @@ export const GameHubPage: React.FC<GameHubPageProps> = ({
           {/* Rust Enemy Player Memo (Full Width) */}
           <section className="card" style={{ gridColumn: '1 / -1', padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-              <div className="section-title"><ShieldAlert size={16} color="#ef4444" /><span>敵プレイヤーメモ（拠点・脅威度・パーティー管理）</span></div>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <div className="section-title" style={{ margin: 0 }}><ShieldAlert size={16} color="#ef4444" /><span>敵プレイヤーメモ（サーバー内選択・オンライン/AFK監視）</span></div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                <button
+                  type="button"
+                  className={`btn ${enemyOnlineOnly ? 'btn-primary' : 'btn-secondary'}`}
+                  style={{ height: 28, fontSize: 11, padding: '0 10px' }}
+                  onClick={() => setEnemyOnlineOnly((v) => !v)}
+                >
+                  ● オンラインのみ
+                </button>
                 <button type="button" className={`btn ${enemyPartyFilter === 'ALL' ? 'btn-primary' : 'btn-secondary'}`} style={{ height: 28, fontSize: 11, padding: '0 10px' }} onClick={() => setEnemyPartyFilter('ALL')}>
                   すべて ({cfg.rust.enemies.length})
                 </button>
@@ -984,7 +1107,117 @@ export const GameHubPage: React.FC<GameHubPageProps> = ({
                     <span>{p}</span>
                   </button>
                 ))}
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ height: 28, fontSize: 11, padding: '0 9px' }}
+                  disabled={rustPlayersLoading}
+                  onClick={() => void loadRustPlayers(true)}
+                  title="サーバー内プレイヤーとオンライン状態を再取得"
+                >
+                  <RefreshCw size={12} /> 状態更新
+                </button>
               </div>
+            </div>
+
+            {/* Server Online Player Selector */}
+            <div style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--bg-card-inner)', border: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 700 }}>
+                  <Users size={14} color="#60a5fa" />
+                  <span>サーバー内のプレイヤーから選択</span>
+                  {rustPlayers && (
+                    <span style={{ fontSize: 11, fontFamily: 'var(--font-mono)', color: 'var(--text-muted)', fontWeight: 500 }}>
+                      {rustPlayers.serverName ? `${rustPlayers.serverName.slice(0, 32)} / ` : ''}
+                      取得 {rustPlayers.players.length}人{rustPlayers.onlineCount ? ` (サーバー ${rustPlayers.onlineCount}人)` : ''}
+                    </span>
+                  )}
+                </div>
+                <input
+                  id="rust-server-player-search"
+                  name="rust-server-player-search"
+                  className="text-input"
+                  style={{ height: 30, width: 220, fontSize: 12 }}
+                  placeholder="サーバー内プレイヤーを検索..."
+                  value={serverPlayerSearch}
+                  onChange={(e) => setServerPlayerSearch(e.target.value)}
+                />
+              </div>
+
+              {rustPlayers?.battleMetricsMessage && (
+                <div style={{ fontSize: 11, color: '#fbbf24' }}>{rustPlayers.battleMetricsMessage}</div>
+              )}
+
+              {filteredServerPlayers.length === 0 ? (
+                <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                  {rustPlayersLoading ? 'サーバー内プレイヤー一覧を取得中...' : '選択できるプレイヤーが見つかりません（下の入力欄から手動登録もできます）'}
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, maxHeight: 112, overflowY: 'auto' }}>
+                  {filteredServerPlayers.map((p) => {
+                    const selected = enemyDraft.playerName === p.name;
+                    const alreadyAdded = cfg.rust.enemies.some((e) => e.playerName.toLowerCase() === p.name.toLowerCase());
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() =>
+                          setEnemyDraft((prev) => ({
+                            ...prev,
+                            playerName: p.name,
+                            battleMetricsPlayerId: p.battleMetricsPlayerId || '',
+                            steamId: p.steamId || ''
+                          }))
+                        }
+                        style={{
+                          height: 28,
+                          padding: '0 9px',
+                          borderRadius: 999,
+                          fontSize: 11.5,
+                          fontWeight: 600,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 5,
+                          background: selected ? 'var(--accent-primary)' : 'var(--bg-surface-2)',
+                          color: selected ? '#fff' : 'var(--text-primary)',
+                          border: selected
+                            ? '1px solid var(--accent-primary)'
+                            : alreadyAdded
+                              ? '1px solid rgba(239,68,68,0.45)'
+                              : '1px solid var(--border-subtle)'
+                        }}
+                        title={
+                          p.source === 'team'
+                            ? `Rust+ チーム (${p.online ? (p.isAfk ? `AFK ${p.afkMinutes}分` : 'オンライン') : 'オフライン'})`
+                            : `オンライン${p.onlineMinutes != null ? ` (${fmtOnlineMin(p.onlineMinutes)})` : ''}`
+                        }
+                      >
+                        <span
+                          style={{
+                            width: 7,
+                            height: 7,
+                            borderRadius: 999,
+                            background: !p.online ? '#64748b' : p.isAfk ? '#f59e0b' : '#10b981',
+                            flexShrink: 0
+                          }}
+                        />
+                        <span>{p.name}</span>
+                        {p.source === 'team' && (
+                          <span style={{ fontSize: 9.5, opacity: 0.78 }}>
+                            {p.isAfk ? `AFK ${p.afkMinutes}m` : 'TEAM'}
+                          </span>
+                        )}
+                        {p.source === 'battlemetrics' && p.onlineMinutes != null && (
+                          <span style={{ fontSize: 9.5, opacity: 0.72, fontFamily: 'var(--font-mono)' }}>
+                            {fmtOnlineMin(p.onlineMinutes)}
+                          </span>
+                        )}
+                        {alreadyAdded && <span style={{ fontSize: 9.5, color: selected ? '#fecaca' : '#f87171' }}>登録済</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
@@ -1040,6 +1273,8 @@ export const GameHubPage: React.FC<GameHubPageProps> = ({
                   const item: RustEnemyNote = {
                     id: `en-${Date.now().toString(36)}`,
                     playerName: enemyDraft.playerName.trim(),
+                    battleMetricsPlayerId: enemyDraft.battleMetricsPlayerId || undefined,
+                    steamId: enemyDraft.steamId || undefined,
                     baseGrid: enemyDraft.baseGrid.trim() || '不明',
                     threatLevel: enemyDraft.threatLevel,
                     partyName: enemyDraft.partyName.trim() || 'ソロ',
@@ -1047,8 +1282,8 @@ export const GameHubPage: React.FC<GameHubPageProps> = ({
                     notes: enemyDraft.notes.trim(),
                     updatedAtUtc: new Date().toISOString()
                   };
-                  setEnemyDraft({ playerName: '', baseGrid: '', threatLevel: 'medium', partyName: '', partyColor: enemyDraft.partyColor, notes: '' });
-                  void saveConfig({ ...cfg, rust: { ...cfg.rust, enemies: [item, ...cfg.rust.enemies] } });
+                  setEnemyDraft({ playerName: '', battleMetricsPlayerId: '', steamId: '', baseGrid: '', threatLevel: 'medium', partyName: '', partyColor: enemyDraft.partyColor, notes: '' });
+                  void saveConfig({ ...cfg, rust: { ...cfg.rust, enemies: [item, ...cfg.rust.enemies] } }).then(() => void loadRustPlayers(false));
                 }}
               >
                 <Plus size={14} /> 追加
@@ -1061,6 +1296,21 @@ export const GameHubPage: React.FC<GameHubPageProps> = ({
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 10 }}>
                 {filteredEnemies.map((en) => {
                   const pColor = resolvePartyColor(en.partyName, en.partyColor);
+                  const liveSt = rustPlayers?.enemyStatuses?.[en.id];
+                  const st = liveSt?.status ?? 'unknown';
+                  const stColor = st === 'online' ? '#10b981' : st === 'afk' ? '#f59e0b' : st === 'offline' ? '#64748b' : '#94a3b8';
+                  const stLabel =
+                    st === 'afk'
+                      ? `AFK (${liveSt?.afkMinutes ?? 0}分)`
+                      : st === 'online'
+                        ? liveSt?.onlineMinutes != null
+                          ? `オンライン (${fmtOnlineMin(liveSt.onlineMinutes)}${liveSt.longSession ? '・長時間' : ''})`
+                          : 'オンライン'
+                        : st === 'offline'
+                          ? liveSt?.lastSeenUtc
+                            ? `オフライン (最終 ${fmtRelativeAgo(liveSt.lastSeenUtc)})`
+                            : 'オフライン'
+                          : '状態未取得';
                   return (
                     <div
                       key={en.id}
@@ -1076,9 +1326,28 @@ export const GameHubPage: React.FC<GameHubPageProps> = ({
                       }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                        <strong style={{ fontSize: 14 }}>{en.playerName}</strong>
-                        <span style={{ fontSize: 10.5, fontWeight: 800, padding: '2px 8px', borderRadius: 999, background: `${threatColor(en.threatLevel)}22`, color: threatColor(en.threatLevel) }}>
+                        <strong style={{ fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{en.playerName}</strong>
+                        <span style={{ fontSize: 10.5, fontWeight: 800, padding: '2px 8px', borderRadius: 999, background: `${threatColor(en.threatLevel)}22`, color: threatColor(en.threatLevel), flexShrink: 0 }}>
                           脅威度: {threatLabel(en.threatLevel)}
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 5,
+                            fontSize: 10.5,
+                            fontWeight: 700,
+                            padding: '2px 8px',
+                            borderRadius: 999,
+                            background: `${stColor}22`,
+                            color: stColor,
+                            border: `1px solid ${stColor}55`
+                          }}
+                        >
+                          <span style={{ width: 6, height: 6, borderRadius: 999, background: stColor }} />
+                          <span>{stLabel}</span>
                         </span>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11.5, color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)' }}>

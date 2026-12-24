@@ -218,6 +218,403 @@ public sealed class GameHubService : BackgroundService
         }
     }
 
+    private sealed record RustTeamMemberTrack(
+        string SteamId,
+        string Name,
+        float X,
+        float Y,
+        bool IsOnline,
+        bool IsAlive,
+        DateTime LastMovedUtc,
+        DateTime LastSeenUtc);
+
+    private sealed record BmPlayerEntry(
+        string Id,
+        string Name,
+        DateTime? SessionStartUtc,
+        int? OnlineMinutes);
+
+    private readonly object _rustPlayerTrackLock = new();
+    private readonly Dictionary<string, RustTeamMemberTrack> _rustTeamTracks = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, DateTime> _enemyLastSeenUtc = new(StringComparer.Ordinal);
+    private string? _resolvedBmServerId;
+    private string? _resolvedBmQueryKey;
+    private DateTime _resolvedBmAtUtc = DateTime.MinValue;
+    private DateTime _cachedBmPlayersAtUtc = DateTime.MinValue;
+    private string? _cachedBmPlayersServerId;
+    private string? _cachedBmServerName;
+    private int _cachedBmOnlineCount;
+    private bool _cachedBmOk;
+    private string? _cachedBmMessage;
+    private List<BmPlayerEntry> _cachedBmPlayers = new();
+
+    private void UpdateRustTeamTrack(string steamId, string name, float x, float y, bool isOnline, bool isAlive, out bool isAfk, out int afkMinutes)
+    {
+        DateTime now = DateTime.UtcNow;
+        lock (_rustPlayerTrackLock)
+        {
+            if (_rustTeamTracks.TryGetValue(steamId, out var prev))
+            {
+                float dx = x - prev.X;
+                float dy = y - prev.Y;
+                bool moved = !prev.IsOnline || (dx * dx + dy * dy) > 2.25f;
+                DateTime lastMoved = isOnline ? (moved ? now : prev.LastMovedUtc) : now;
+                DateTime lastSeen = isOnline ? now : prev.LastSeenUtc;
+                _rustTeamTracks[steamId] = new RustTeamMemberTrack(steamId, name, x, y, isOnline, isAlive, lastMoved, lastSeen);
+                afkMinutes = isOnline ? Math.Max(0, (int)Math.Floor((now - lastMoved).TotalMinutes)) : 0;
+                isAfk = isOnline && afkMinutes >= 5;
+            }
+            else
+            {
+                _rustTeamTracks[steamId] = new RustTeamMemberTrack(steamId, name, x, y, isOnline, isAlive, now, isOnline ? now : DateTime.MinValue);
+                afkMinutes = 0;
+                isAfk = false;
+            }
+        }
+    }
+
+    private async Task<string?> ResolveBattleMetricsServerIdAsync(RustHubSettings r)
+    {
+        string configured = (r.BattleMetricsServerId ?? string.Empty).Trim();
+        if (!string.IsNullOrWhiteSpace(configured)) return configured;
+
+        string serverName = (r.RustPlusServerName ?? string.Empty).Trim();
+        string host = (r.RustPlusHost ?? string.Empty).Trim();
+        string query = !string.IsNullOrWhiteSpace(serverName) ? serverName : host;
+        if (string.IsNullOrWhiteSpace(query)) return null;
+
+        if (_resolvedBmServerId is not null &&
+            string.Equals(_resolvedBmQueryKey, query, StringComparison.OrdinalIgnoreCase) &&
+            (DateTime.UtcNow - _resolvedBmAtUtc).TotalMinutes < 15)
+        {
+            return _resolvedBmServerId;
+        }
+
+        // Try full server name first, then shortened prefix (before '|' or first 32 chars) if needed
+        string[] candidates = query.Contains('|')
+            ? new[] { query, query.Split('|')[0].Trim() }
+            : new[] { query };
+
+        foreach (string q in candidates)
+        {
+            if (string.IsNullOrWhiteSpace(q)) continue;
+            try
+            {
+                string url = $"https://api.battlemetrics.com/servers?filter[game]=rust&filter[search]={Uri.EscapeDataString(q)}&page[size]=5";
+                using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                req.Headers.TryAddWithoutValidation("Accept", "application/json");
+                req.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+                using var resp = await _http.SendAsync(req);
+                if (!resp.IsSuccessStatusCode) continue;
+
+                using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+                if (!doc.RootElement.TryGetProperty("data", out var arr) || arr.ValueKind != JsonValueKind.Array || arr.GetArrayLength() == 0)
+                    continue;
+
+                string? bestId = null;
+                foreach (var item in arr.EnumerateArray())
+                {
+                    string id = item.TryGetProperty("id", out var idEl) ? (idEl.GetString() ?? string.Empty) : string.Empty;
+                    if (string.IsNullOrWhiteSpace(id)) continue;
+                    bestId ??= id;
+
+                    if (item.TryGetProperty("attributes", out var attr))
+                    {
+                        string ip = attr.TryGetProperty("ip", out var ipEl) ? (ipEl.GetString() ?? string.Empty) : string.Empty;
+                        string nm = attr.TryGetProperty("name", out var nmEl) ? (nmEl.GetString() ?? string.Empty) : string.Empty;
+                        if (!string.IsNullOrWhiteSpace(host) && string.Equals(ip, host, StringComparison.OrdinalIgnoreCase))
+                        {
+                            bestId = id;
+                            break;
+                        }
+                        if (!string.IsNullOrWhiteSpace(serverName) && string.Equals(nm.Trim(), serverName, StringComparison.OrdinalIgnoreCase))
+                        {
+                            bestId = id;
+                            break;
+                        }
+                    }
+                }
+
+                if (!string.IsNullOrWhiteSpace(bestId))
+                {
+                    _resolvedBmServerId = bestId;
+                    _resolvedBmQueryKey = query;
+                    _resolvedBmAtUtc = DateTime.UtcNow;
+                    return bestId;
+                }
+            }
+            catch { }
+        }
+        return null;
+    }
+
+    public async Task<object> GetRustServerPlayersAsync(bool forceRefresh = false)
+    {
+        var r = _configStore.GetSnapshot().GameHub.Rust;
+        string? bmServerId = await ResolveBattleMetricsServerIdAsync(r);
+
+        bool needFetch = forceRefresh ||
+                         _cachedBmPlayersServerId != bmServerId ||
+                         (DateTime.UtcNow - _cachedBmPlayersAtUtc).TotalSeconds >= 25;
+
+        if (needFetch)
+        {
+            if (string.IsNullOrWhiteSpace(bmServerId))
+            {
+                _cachedBmOk = false;
+                _cachedBmMessage = "Rust+ をペアリングするか、BattleMetrics サーバー ID を設定するとサーバー内プレイヤー一覧を取得できます。";
+                _cachedBmPlayers = new List<BmPlayerEntry>();
+                _cachedBmOnlineCount = 0;
+                _cachedBmServerName = r.RustPlusServerName;
+                _cachedBmPlayersServerId = null;
+                _cachedBmPlayersAtUtc = DateTime.UtcNow;
+            }
+            else
+            {
+                try
+                {
+                    string url = $"https://api.battlemetrics.com/servers/{Uri.EscapeDataString(bmServerId)}?include=player,session";
+                    using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                    req.Headers.TryAddWithoutValidation("Accept", "application/json");
+                    req.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+                    using var resp = await _http.SendAsync(req);
+
+                    if (!resp.IsSuccessStatusCode)
+                    {
+                        _cachedBmOk = false;
+                        _cachedBmMessage = (int)resp.StatusCode == 403
+                            ? "BattleMetrics がアクセス制限（HTTP 403）を返しました。手動入力またはチームメンバーから選択できます。"
+                            : (int)resp.StatusCode == 429
+                                ? "BattleMetrics のレート制限（HTTP 429）中です。少し待ってから再更新してください。"
+                                : $"BattleMetrics プレイヤー取得エラー (HTTP {(int)resp.StatusCode})";
+                        _cachedBmPlayersServerId = bmServerId;
+                        _cachedBmPlayersAtUtc = DateTime.UtcNow;
+                    }
+                    else
+                    {
+                        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+                        var data = doc.RootElement.GetProperty("data");
+                        var attr = data.GetProperty("attributes");
+                        string sName = attr.TryGetProperty("name", out var nEl) ? (nEl.GetString() ?? r.RustPlusServerName) : r.RustPlusServerName;
+                        int pCount = attr.TryGetProperty("players", out var pEl) && pEl.TryGetInt32(out int pc) ? pc : 0;
+
+                        var sessionStartByPlayerId = new Dictionary<string, DateTime>(StringComparer.Ordinal);
+                        var rawPlayers = new List<(string id, string name)>();
+
+                        if (doc.RootElement.TryGetProperty("included", out var inc) && inc.ValueKind == JsonValueKind.Array)
+                        {
+                            foreach (var el in inc.EnumerateArray())
+                            {
+                                string type = el.TryGetProperty("type", out var tEl) ? (tEl.GetString() ?? string.Empty) : string.Empty;
+                                if (type == "session")
+                                {
+                                    if (el.TryGetProperty("attributes", out var sAttr) &&
+                                        sAttr.TryGetProperty("start", out var stEl) &&
+                                        stEl.ValueKind == JsonValueKind.String &&
+                                        DateTime.TryParse(stEl.GetString(), null, System.Globalization.DateTimeStyles.RoundtripKind, out var stUtc))
+                                    {
+                                        bool stopped = sAttr.TryGetProperty("stop", out var spEl) && spEl.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(spEl.GetString());
+                                        if (!stopped &&
+                                            el.TryGetProperty("relationships", out var rel) &&
+                                            rel.TryGetProperty("player", out var pRel) &&
+                                            pRel.TryGetProperty("data", out var pd) &&
+                                            pd.TryGetProperty("id", out var pidEl))
+                                        {
+                                            string pid = pidEl.GetString() ?? string.Empty;
+                                            if (!string.IsNullOrWhiteSpace(pid))
+                                                sessionStartByPlayerId[pid] = stUtc.ToUniversalTime();
+                                        }
+                                    }
+                                }
+                                else if (type == "player")
+                                {
+                                    string pid = el.TryGetProperty("id", out var pidEl) ? (pidEl.GetString() ?? string.Empty) : string.Empty;
+                                    string pname = el.TryGetProperty("attributes", out var pAttr) && pAttr.TryGetProperty("name", out var pnEl)
+                                        ? (pnEl.GetString() ?? string.Empty).Trim()
+                                        : string.Empty;
+                                    if (!string.IsNullOrWhiteSpace(pid) && !string.IsNullOrWhiteSpace(pname))
+                                        rawPlayers.Add((pid, pname));
+                                }
+                            }
+                        }
+
+                        DateTime nowUtc = DateTime.UtcNow;
+                        var parsed = rawPlayers
+                            .GroupBy(x => x.id, StringComparer.Ordinal)
+                            .Select(g =>
+                            {
+                                var first = g.First();
+                                DateTime? st = sessionStartByPlayerId.TryGetValue(first.id, out var sUtc) ? sUtc : null;
+                                int? mins = st.HasValue ? Math.Max(0, (int)Math.Floor((nowUtc - st.Value).TotalMinutes)) : null;
+                                return new BmPlayerEntry(first.id, first.name, st, mins);
+                            })
+                            .OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
+                            .ToList();
+
+                        _cachedBmOk = true;
+                        _cachedBmMessage = parsed.Count == 0 && pCount > 0
+                            ? "このサーバーは BattleMetrics 上でプレイヤー一覧を非公開にしています（Rust+ チームメンバーや手動入力は利用できます）"
+                            : null;
+                        _cachedBmServerName = sName;
+                        _cachedBmOnlineCount = pCount;
+                        _cachedBmPlayers = parsed;
+                        _cachedBmPlayersServerId = bmServerId;
+                        _cachedBmPlayersAtUtc = nowUtc;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _cachedBmOk = false;
+                    _cachedBmMessage = $"サーバープレイヤー取得エラー: {ex.Message}";
+                    _cachedBmPlayersServerId = bmServerId;
+                    _cachedBmPlayersAtUtc = DateTime.UtcNow;
+                }
+            }
+        }
+
+        // Snapshot Rust+ team tracks (coordinate-based real AFK detection)
+        List<RustTeamMemberTrack> teamSnap;
+        lock (_rustPlayerTrackLock)
+        {
+            teamSnap = _rustTeamTracks.Values.ToList();
+        }
+
+        DateTime now = DateTime.UtcNow;
+        var bmList = _cachedBmPlayers;
+        var combinedPlayers = new List<object>();
+        var seenNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var tm in teamSnap)
+        {
+            int afkMin = tm.IsOnline ? Math.Max(0, (int)Math.Floor((now - tm.LastMovedUtc).TotalMinutes)) : 0;
+            bool isAfk = tm.IsOnline && afkMin >= 5;
+            seenNames.Add(tm.Name);
+            combinedPlayers.Add(new
+            {
+                id = $"team:{tm.SteamId}",
+                battleMetricsPlayerId = string.Empty,
+                steamId = tm.SteamId,
+                name = tm.Name,
+                source = "team",
+                online = tm.IsOnline,
+                isAfk,
+                afkMinutes = afkMin,
+                onlineMinutes = (int?)null,
+                sessionStartUtc = (string?)null
+            });
+        }
+
+        foreach (var bp in bmList)
+        {
+            if (seenNames.Contains(bp.Name)) continue;
+            combinedPlayers.Add(new
+            {
+                id = bp.Id,
+                battleMetricsPlayerId = bp.Id,
+                steamId = string.Empty,
+                name = bp.Name,
+                source = "battlemetrics",
+                online = true,
+                isAfk = false,
+                afkMinutes = 0,
+                onlineMinutes = bp.OnlineMinutes,
+                sessionStartUtc = bp.SessionStartUtc?.ToString("O")
+            });
+        }
+
+        // Compute status for every registered enemy note
+        var enemyStatuses = new Dictionary<string, object>(StringComparer.Ordinal);
+        bool hasReliableServerList = _cachedBmOk && bmList.Count > 0;
+
+        foreach (var en in r.Enemies)
+        {
+            // 1. Check Rust+ team member match (supports real coordinate-based AFK)
+            RustTeamMemberTrack? tm = teamSnap.FirstOrDefault(t =>
+                (!string.IsNullOrWhiteSpace(en.SteamId) && string.Equals(t.SteamId, en.SteamId, StringComparison.Ordinal)) ||
+                string.Equals(t.Name, en.PlayerName, StringComparison.OrdinalIgnoreCase));
+
+            if (tm is not null)
+            {
+                int afkMin = tm.IsOnline ? Math.Max(0, (int)Math.Floor((now - tm.LastMovedUtc).TotalMinutes)) : 0;
+                bool isAfk = tm.IsOnline && afkMin >= 5;
+                if (tm.IsOnline)
+                {
+                    lock (_rustPlayerTrackLock) { _enemyLastSeenUtc[en.Id] = now; }
+                }
+                enemyStatuses[en.Id] = new
+                {
+                    status = tm.IsOnline ? (isAfk ? "afk" : "online") : "offline",
+                    isAfk,
+                    afkMinutes = afkMin,
+                    afkSource = isAfk ? "position" : "none",
+                    onlineMinutes = (int?)null,
+                    lastSeenUtc = tm.LastSeenUtc > DateTime.MinValue ? tm.LastSeenUtc.ToString("O") : null,
+                    source = "team"
+                };
+                continue;
+            }
+
+            // 2. Check BattleMetrics online list match
+            BmPlayerEntry? bm = bmList.FirstOrDefault(p =>
+                (!string.IsNullOrWhiteSpace(en.BattleMetricsPlayerId) && string.Equals(p.Id, en.BattleMetricsPlayerId, StringComparison.Ordinal)) ||
+                string.Equals(p.Name, en.PlayerName, StringComparison.OrdinalIgnoreCase));
+
+            if (bm is not null)
+            {
+                lock (_rustPlayerTrackLock) { _enemyLastSeenUtc[en.Id] = now; }
+                // Note: Rust does not expose enemy coordinates externally, so AFK cannot be directly measured for non-team enemies;
+                // long continuous online sessions (>= 180m) are flagged as longSession for quick situational awareness.
+                bool longSession = (bm.OnlineMinutes ?? 0) >= 180;
+                enemyStatuses[en.Id] = new
+                {
+                    status = "online",
+                    isAfk = false,
+                    afkMinutes = 0,
+                    afkSource = "none",
+                    onlineMinutes = bm.OnlineMinutes,
+                    longSession,
+                    sessionStartUtc = bm.SessionStartUtc?.ToString("O"),
+                    lastSeenUtc = now.ToString("O"),
+                    source = "battlemetrics"
+                };
+                continue;
+            }
+
+            // 3. Not found in online list -> offline (if BattleMetrics list is populated) or unknown
+            DateTime? lastSeen = null;
+            lock (_rustPlayerTrackLock)
+            {
+                if (_enemyLastSeenUtc.TryGetValue(en.Id, out var ls)) lastSeen = ls;
+            }
+            enemyStatuses[en.Id] = new
+            {
+                status = hasReliableServerList ? "offline" : "unknown",
+                isAfk = false,
+                afkMinutes = 0,
+                afkSource = "none",
+                onlineMinutes = (int?)null,
+                longSession = false,
+                lastSeenUtc = lastSeen?.ToString("O"),
+                source = hasReliableServerList ? "battlemetrics" : "none"
+            };
+        }
+
+        return new
+        {
+            ok = _cachedBmOk || teamSnap.Count > 0,
+            serverName = _cachedBmServerName ?? r.RustPlusServerName,
+            battleMetricsServerId = bmServerId ?? string.Empty,
+            battleMetricsOk = _cachedBmOk,
+            battleMetricsMessage = _cachedBmMessage,
+            onlineCount = _cachedBmOnlineCount,
+            listedCount = bmList.Count,
+            teamCount = teamSnap.Count,
+            updatedAtUtc = now.ToString("O"),
+            players = combinedPlayers,
+            enemyStatuses
+        };
+    }
+
     // ==================== RUST+: Official rustplus.proto WebSocket Client ====================
     private string? _cachedRustMapKey;
     private object? _cachedRustMapPayload;
@@ -343,8 +740,27 @@ public sealed class GameHubService : BackgroundService
                 Directory.CreateDirectory(workDir);
                 string credFile = Path.Combine(workDir, "rustplus.config.json");
 
+                // Ensure existing rustplus.config.json has no UTF-8 BOM (Node JSON.parse fails on BOM)
+                // and actually contains fcm_credentials before skipping Step 1.
+                bool hasValidFcmCreds = false;
+                if (File.Exists(credFile))
+                {
+                    try
+                    {
+                        string rawCred = File.ReadAllText(credFile, Encoding.UTF8).TrimStart('\uFEFF');
+                        File.WriteAllText(credFile, rawCred, Utf8NoBom);
+                        using var doc = JsonDocument.Parse(rawCred);
+                        hasValidFcmCreds = doc.RootElement.TryGetProperty("fcm_credentials", out var fc) &&
+                                           fc.ValueKind == JsonValueKind.Object;
+                    }
+                    catch
+                    {
+                        hasValidFcmCreds = false;
+                    }
+                }
+
                 // Step 1: Native WebView2 Steam Login + FCM/Expo/Rust+ registration (no Chrome / no port 3000!)
-                if (!File.Exists(credFile))
+                if (!hasValidFcmCreds)
                 {
                     lock (_pairLock)
                     {
@@ -382,14 +798,24 @@ public sealed class GameHubService : BackgroundService
                         "const AndroidFCM = req('@liamcottle/push-receiver/src/android/fcm');\n" +
                         "(async () => {\n" +
                         "  const authToken = process.env.RUSTPLUS_AUTH_TOKEN;\n" +
+                        "  const deviceId = 'sidecockpit-' + uuidv4();\n" +
                         "  const fcmCredentials = await AndroidFCM.register('AIzaSyB5y2y-Tzqb4-I4Qnlsh_9naYv_TD8pCvY','rust-companion-app','976529667804','1:976529667804:android:d6f1ddeb4403b338fea619','com.facepunch.rust.companion','E28D05345FB78A7A1A63D70F4A302DBF426CA5AD');\n" +
                         "  const expoRes = await axios.post('https://exp.host/--/api/v2/push/getExpoPushToken', { type:'fcm', deviceId:uuidv4(), development:false, appId:'com.facepunch.rust.companion', deviceToken:fcmCredentials.fcm.token, projectId:'49451aca-a822-41e6-ad59-955718d0ff9c' });\n" +
                         "  const expoPushToken = expoRes.data.data.expoPushToken;\n" +
-                        "  await axios.post('https://companion-rust.facepunch.com:443/api/push/register', { AuthToken:authToken, DeviceId:'rustplus.js', PushKind:3, PushToken:expoPushToken });\n" +
-                        "  fs.writeFileSync(path.join(process.cwd(), 'rustplus.config.json'), JSON.stringify({ fcm_credentials: fcmCredentials, expo_push_token: expoPushToken, rustplus_auth_token: authToken }, null, 2), 'utf8');\n" +
+                        "  const payload = { AuthToken:authToken, DeviceId:deviceId, PushKind:3, PushToken:expoPushToken, PushDenied:false };\n" +
+                        "  let regRes;\n" +
+                        "  try {\n" +
+                        "    regRes = await axios.post('https://api.facepunch.com/companion/api/push/register', payload);\n" +
+                        "  } catch (err) {\n" +
+                        "    const st = err && err.response ? err.response.status : 0;\n" +
+                        "    if (st === 429) throw new Error('HTTP_429_RATE_LIMITED');\n" +
+                        "    regRes = await axios.post('https://companion-rust.facepunch.com:443/api/push/register', payload);\n" +
+                        "  }\n" +
+                        "  const finalToken = (regRes && regRes.data && (regRes.data.token || regRes.data.Token)) || authToken;\n" +
+                        "  fs.writeFileSync(path.join(process.cwd(), 'rustplus.config.json'), JSON.stringify({ device_id: deviceId, fcm_credentials: fcmCredentials, expo_push_token: expoPushToken, rustplus_auth_token: finalToken, registered_at_utc: new Date().toISOString() }, null, 2), 'utf8');\n" +
                         "  console.log('FCM_REGISTER_OK');\n" +
                         "})().catch(e => { console.error(e.message || e); process.exit(1); });\n",
-                        Encoding.UTF8);
+                        Utf8NoBom);
 
                     var regPsi = new ProcessStartInfo
                     {
@@ -433,7 +859,9 @@ public sealed class GameHubService : BackgroundService
                         lock (_pairLock)
                         {
                             _pairState = "error";
-                            _pairMessage = "Rust+ 通知サーバーへの登録に失敗しました。もう一度お試しください。";
+                            _pairMessage = _pairLastLog.Contains("HTTP_429_RATE_LIMITED", StringComparison.Ordinal)
+                                ? "Facepunch 側の通知登録レート制限（429）中です。連打せず時間を空けてから再度お試しください。"
+                                : "Rust+ 通知サーバーへの登録に失敗しました。もう一度お試しください。";
                         }
                         return;
                     }
@@ -521,13 +949,19 @@ public sealed class GameHubService : BackgroundService
                         });
                         _cachedRustMapKey = null;
                         _cachedRustMapPayload = null;
+                        _cachedRustLivePayload = null;
+                        _cachedRustLiveFailedPayload = null;
+                        _rustRelay403Count = 0;
+                        _rustRelayCooldownUntilUtc = DateTime.MinValue;
+                        _directHostFailedKey = null;
+                        ResetRustWebSocket();
 
                         lock (_pairLock)
                         {
                             _pairState = "paired";
-                            _pairMessage = !string.IsNullOrEmpty(serverId)
-                                ? $"ペアリング完了！（{serverName}）Rust+ Relay 経由でライブマップを自動読み込みします。"
-                                : $"ペアリング完了！（{serverName} / {ip}:{port}）ライブマップを自動読み込みします。";
+                            _pairMessage = !string.IsNullOrEmpty(ip)
+                                ? $"ペアリング完了！（{serverName} / 直接接続優先 {ip}:{port}）ライブマップを自動読み込みします。"
+                                : $"ペアリング完了！（{serverName}）Rust+ Relay 経由でライブマップを自動読み込みします。";
                         }
 
                         try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
@@ -626,6 +1060,7 @@ public sealed class GameHubService : BackgroundService
             .Replace('/', '_')
             .TrimEnd('=');
 
+    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
     private readonly SemaphoreSlim _rustWsLock = new(1, 1);
     private readonly object _liveSingleFlightGate = new();
     private Task<object>? _inFlightRustLiveTask;
@@ -634,6 +1069,8 @@ public sealed class GameHubService : BackgroundService
     private uint _rustWsSeq;
     private int _rustRelay403Count;
     private DateTime _rustRelayCooldownUntilUtc = DateTime.MinValue;
+    private string? _directHostFailedKey;
+    private DateTime _directHostFailedAtUtc = DateTime.MinValue;
     private DateTime _cachedRustLiveAtUtc = DateTime.MinValue;
     private object? _cachedRustLivePayload;
     private DateTime _cachedRustLiveFailedAtUtc = DateTime.MinValue;
@@ -666,7 +1103,8 @@ public sealed class GameHubService : BackgroundService
                 catch { }
             }
             dict["rustplus_auth_token"] = authToken;
-            File.WriteAllText(credFile, JsonSerializer.Serialize(dict, new JsonSerializerOptions { WriteIndented = true }), Encoding.UTF8);
+            // Write UTF-8 WITHOUT BOM so Node.js (@liamcottle/rustplus.js) JSON.parse() never fails on BOM
+            File.WriteAllText(credFile, JsonSerializer.Serialize(dict, new JsonSerializerOptions { WriteIndented = true }), Utf8NoBom);
 
             ResetRustWebSocket();
             _rustRelay403Count = 0;
@@ -703,51 +1141,94 @@ public sealed class GameHubService : BackgroundService
         if (!ulong.TryParse(r.RustPlusSteamId.Trim(), out ulong steamId) || !int.TryParse(r.RustPlusToken.Trim(), out int token))
             return (false, responses, "SteamID64 または PlayerToken の形式が正しくありません", "unpaired");
 
-        if (DateTime.UtcNow < _rustRelayCooldownUntilUtc)
+        string directKey = hasDirectHost ? $"direct:{r.RustPlusHost.Trim()}:{r.RustPlusPort}:{steamId}" : string.Empty;
+        string relayKey = hasRelayId ? $"relay:{r.RustPlusServerId.Trim()}:{steamId}" : string.Empty;
+
+        // Prefer direct server WebSocket (ws://IP:Port) whenever available to avoid Facepunch Relay 429/403 limits completely!
+        bool directRecentlyFailed = hasDirectHost &&
+                                    string.Equals(_directHostFailedKey, directKey, StringComparison.Ordinal) &&
+                                    (DateTime.UtcNow - _directHostFailedAtUtc).TotalMinutes < 10;
+        bool tryDirectFirst = hasDirectHost && (!hasRelayId || !directRecentlyFailed);
+
+        if (!tryDirectFirst && DateTime.UtcNow < _rustRelayCooldownUntilUtc)
         {
             int rem = Math.Max(1, (int)Math.Ceiling((_rustRelayCooldownUntilUtc - DateTime.UtcNow).TotalSeconds));
             return (false, responses, $"Rust+ Relay の一時制限を待機中です（あと約 {rem} 秒で自動再接続します）", "server_unreachable");
         }
 
-        string connKey = hasRelayId
-            ? $"relay:{r.RustPlusServerId.Trim()}:{steamId}"
-            : $"direct:{r.RustPlusHost.Trim()}:{r.RustPlusPort}:{steamId}";
+        string activeConnKey = tryDirectFirst ? directKey : relayKey;
 
         await _rustWsLock.WaitAsync();
         string phase = "connect";
+        bool usingRelay = !tryDirectFirst;
         try
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds));
 
-            // Reuse existing open WebSocket connection to avoid Cloudflare/Relay handshake rate limits
-            if (_rustWs is null || _rustWs.State != WebSocketState.Open || _rustWsKey != connKey)
+            // Reuse existing open WebSocket connection to avoid handshake rate limits
+            if (_rustWs is null || _rustWs.State != WebSocketState.Open || (_rustWsKey != directKey && _rustWsKey != relayKey))
             {
                 ResetRustWebSocket();
-                var ws = new ClientWebSocket();
-                ws.Options.KeepAliveInterval = TimeSpan.FromSeconds(25);
-                ws.Options.SetRequestHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
 
-                Uri targetUri;
-                if (hasRelayId)
+                ClientWebSocket? connectedWs = null;
+                string? connectedKey = null;
+
+                if (tryDirectFirst)
                 {
+                    var directWs = new ClientWebSocket();
+                    directWs.Options.KeepAliveInterval = TimeSpan.FromSeconds(25);
+                    try
+                    {
+                        using var directCts = CancellationTokenSource.CreateLinkedTokenSource(cts.Token);
+                        directCts.CancelAfter(TimeSpan.FromSeconds(hasRelayId ? 4 : timeoutSeconds));
+                        await directWs.ConnectAsync(new Uri($"ws://{r.RustPlusHost.Trim()}:{r.RustPlusPort}"), directCts.Token);
+                        connectedWs = directWs;
+                        connectedKey = directKey;
+                        usingRelay = false;
+                        _directHostFailedKey = null;
+                    }
+                    catch when (hasRelayId && !cts.IsCancellationRequested)
+                    {
+                        try { directWs.Dispose(); } catch { }
+                        _directHostFailedKey = directKey;
+                        _directHostFailedAtUtc = DateTime.UtcNow;
+                        usingRelay = true;
+                    }
+                }
+
+                if (connectedWs is null)
+                {
+                    if (DateTime.UtcNow < _rustRelayCooldownUntilUtc)
+                    {
+                        int rem = Math.Max(1, (int)Math.Ceiling((_rustRelayCooldownUntilUtc - DateTime.UtcNow).TotalSeconds));
+                        return (false, responses, $"Rust+ Relay の一時制限を待機中です（あと約 {rem} 秒で自動再接続します）", "server_unreachable");
+                    }
+
                     string? authToken = ReadRustPlusAuthToken();
                     if (string.IsNullOrWhiteSpace(authToken))
                         return (false, responses, "Rust+ の Steam 認証トークンが見つかりません。「Steam 再認証」ボタンを押してください。", "auth");
 
+                    var relayWs = new ClientWebSocket();
+                    relayWs.Options.KeepAliveInterval = TimeSpan.FromSeconds(25);
+                    relayWs.Options.SetRequestHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
                     long tsMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                    targetUri = new Uri($"wss://companion-rust.facepunch.com/socket/{r.RustPlusServerId.Trim()}?v={tsMs}");
-                    ws.Options.AddSubProtocol("rustplus.auth.v1");
-                    ws.Options.AddSubProtocol(Base64UrlEncode(authToken));
-                    ws.Options.SetRequestHeader("Origin", "https://app.playrust.com");
-                }
-                else
-                {
-                    targetUri = new Uri($"ws://{r.RustPlusHost.Trim()}:{r.RustPlusPort}");
+                    var targetUri = new Uri($"wss://companion-rust.facepunch.com/socket/{r.RustPlusServerId.Trim()}?v={tsMs}");
+                    relayWs.Options.AddSubProtocol("rustplus.auth.v1");
+                    relayWs.Options.AddSubProtocol(Base64UrlEncode(authToken));
+                    relayWs.Options.SetRequestHeader("Origin", "https://app.playrust.com");
+
+                    await relayWs.ConnectAsync(targetUri, cts.Token);
+                    connectedWs = relayWs;
+                    connectedKey = relayKey;
+                    usingRelay = true;
                 }
 
-                await ws.ConnectAsync(targetUri, cts.Token);
-                _rustWs = ws;
-                _rustWsKey = connKey;
+                _rustWs = connectedWs;
+                _rustWsKey = connectedKey ?? activeConnKey;
+            }
+            else
+            {
+                usingRelay = _rustWsKey == relayKey;
             }
 
             phase = "send";
@@ -821,7 +1302,16 @@ public sealed class GameHubService : BackgroundService
         catch (Exception ex)
         {
             ResetRustWebSocket();
-            if (ex.Message.Contains("403", StringComparison.Ordinal) || ex.Message.Contains("429", StringComparison.Ordinal))
+            bool is429 = ex.Message.Contains("429", StringComparison.Ordinal);
+            bool is403 = ex.Message.Contains("403", StringComparison.Ordinal);
+            if (is429)
+            {
+                _rustRelay403Count++;
+                int waitSec = _rustRelay403Count == 1 ? 60 : _rustRelay403Count == 2 ? 180 : 300;
+                _rustRelayCooldownUntilUtc = DateTime.UtcNow.AddSeconds(waitSec);
+                return (false, responses, $"Rust+ Relay のレート制限（429）を検知しました。安全のためあと {waitSec} 秒待機してから自動再接続します。", "server_unreachable");
+            }
+            if (is403)
             {
                 _rustRelay403Count++;
                 int waitSec = _rustRelay403Count == 1 ? 8 : _rustRelay403Count == 2 ? 20 : _rustRelay403Count == 3 ? 60 : 180;
@@ -953,10 +1443,10 @@ public sealed class GameHubService : BackgroundService
 
     public Task<object> GetRustPlusLiveStateAsync()
     {
-        if (_cachedRustLivePayload is not null && (DateTime.UtcNow - _cachedRustLiveAtUtc).TotalSeconds < 5)
+        if (_cachedRustLivePayload is not null && (DateTime.UtcNow - _cachedRustLiveAtUtc).TotalSeconds < 12)
             return Task.FromResult(_cachedRustLivePayload);
 
-        if (_cachedRustLiveFailedPayload is not null && (DateTime.UtcNow - _cachedRustLiveFailedAtUtc).TotalSeconds < 4)
+        if (_cachedRustLiveFailedPayload is not null && (DateTime.UtcNow - _cachedRustLiveFailedAtUtc).TotalSeconds < 12)
             return Task.FromResult(_cachedRustLiveFailedPayload);
 
         // Single-flight deduplication: concurrent widgets share ONE live fetch instead of piling up
@@ -1049,14 +1539,23 @@ public sealed class GameHubService : BackgroundService
                 {
                     foreach (byte[] mb in ReadProtoRepeatedBytesField(teamBytes, 2))
                     {
+                        string tmSteamId = ReadProtoVarintField(mb, 1).ToString();
+                        string tmName = ReadProtoStringField(mb, 2) ?? "Teammate";
+                        float tmX = ReadProtoFloatField(mb, 3);
+                        float tmY = ReadProtoFloatField(mb, 4);
+                        bool tmOnline = ReadProtoVarintField(mb, 5) != 0;
+                        bool tmAlive = ReadProtoVarintField(mb, 7) != 0;
+                        UpdateRustTeamTrack(tmSteamId, tmName, tmX, tmY, tmOnline, tmAlive, out bool tmAfk, out int tmAfkMin);
                         teamMembers.Add(new
                         {
-                            steamId = ReadProtoVarintField(mb, 1).ToString(),
-                            name = ReadProtoStringField(mb, 2) ?? "Teammate",
-                            x = ReadProtoFloatField(mb, 3),
-                            y = ReadProtoFloatField(mb, 4),
-                            isOnline = ReadProtoVarintField(mb, 5) != 0,
-                            isAlive = ReadProtoVarintField(mb, 7) != 0
+                            steamId = tmSteamId,
+                            name = tmName,
+                            x = tmX,
+                            y = tmY,
+                            isOnline = tmOnline,
+                            isAlive = tmAlive,
+                            isAfk = tmAfk,
+                            afkMinutes = tmAfkMin
                         });
                     }
 

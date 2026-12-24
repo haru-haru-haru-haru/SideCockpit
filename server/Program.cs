@@ -1673,6 +1673,9 @@ app.MapPost("/api/gamehub/clutch-toggle", async (GameHubService hub) =>
 app.MapGet("/api/gamehub/rust/server", async (string? serverId, GameHubService hub) =>
     Results.Ok(await hub.GetRustBattleMetricsAsync(serverId)));
 
+app.MapGet("/api/gamehub/rust/players", async (bool? refresh, GameHubService hub) =>
+    Results.Ok(await hub.GetRustServerPlayersAsync(refresh == true)));
+
 app.MapPost("/api/gamehub/rust/plus/switch", async (RustPlusSwitchReq req, GameHubService hub) =>
 {
     var (ok, message) = await hub.SendRustPlusSwitchAsync(req.EntityId, req.Value);

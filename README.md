@@ -33,6 +33,18 @@
 
 ---
 
+## スクリーンショット
+
+| ホーム画面（オーディオ / Discord & PTB / OBS / PCステータス） | Rustページ（Rust+ ライブマップ / 敵プレイヤーメモ / タイマー） |
+| --- | --- |
+| ![ホーム画面](./docs/screenshots/home.png) | ![Rustページ](./docs/screenshots/rust.png) |
+
+| ゲームハブ（VALORANT 戦績 / Apex マップ & 昇格） |
+| --- |
+| ![ゲームハブ](./docs/screenshots/games.png) |
+
+---
+
 ## ダウンロード ＆ かんたん導入（3 ステップ）
 
 1. **[配布ページ](https://haru-haru-haru-haru.github.io/SideCockpit/)** または **[Releases](https://github.com/haru-haru-haru-haru/SideCockpit/releases/latest)** から **`SideCockpit-Setup-v1.0.0-win-x64.exe`** をダウンロードして実行します。

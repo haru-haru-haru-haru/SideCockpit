@@ -98,8 +98,10 @@ export const RustEventsWidget: React.FC<RustEventsWidgetProps> = ({
 
   useEffect(() => {
     if (preview) return;
-    void fetchAll();
-    const id = window.setInterval(() => void fetchAll(), 10000);
+    void fetchAll(false);
+    const id = window.setInterval(() => {
+      if (!document.hidden) void fetchAll(false);
+    }, 15000);
     return () => window.clearInterval(id);
   }, [fetchAll, preview]);
 

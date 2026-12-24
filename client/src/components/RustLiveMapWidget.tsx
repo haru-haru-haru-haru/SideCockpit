@@ -259,7 +259,9 @@ export const RustLiveMapWidget: React.FC<RustLiveMapWidgetProps> = ({
   useEffect(() => {
     if (preview) return;
     void fetchAll(false);
-    const id = window.setInterval(() => void fetchAll(false), 10000);
+    const id = window.setInterval(() => {
+      if (!document.hidden) void fetchAll(false);
+    }, 15000);
     return () => window.clearInterval(id);
   }, [fetchAll, preview]);
 

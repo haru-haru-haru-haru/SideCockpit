@@ -200,6 +200,8 @@ public sealed class RustEnemyNote
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N")[..8];
     public string PlayerName { get; set; } = string.Empty;
+    public string BattleMetricsPlayerId { get; set; } = string.Empty;
+    public string SteamId { get; set; } = string.Empty;
     public string BaseGrid { get; set; } = string.Empty;
     /// <summary> "low" | "medium" | "high" | "critical" </summary>
     public string ThreatLevel { get; set; } = "medium";

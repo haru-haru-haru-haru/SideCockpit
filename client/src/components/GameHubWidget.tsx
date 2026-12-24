@@ -26,11 +26,34 @@ export type DedicatedGameWidgetKind =
 interface EnemyItem {
   id: string;
   playerName: string;
+  battleMetricsPlayerId?: string;
+  steamId?: string;
   baseGrid: string;
   threatLevel: 'low' | 'medium' | 'high' | 'critical';
   partyName: string;
   partyColor?: string;
   notes: string;
+}
+
+interface WidgetRustPlayers {
+  players?: Array<{
+    id: string;
+    battleMetricsPlayerId?: string;
+    steamId?: string;
+    name: string;
+    online: boolean;
+    isAfk?: boolean;
+    afkMinutes?: number;
+  }>;
+  enemyStatuses?: Record<
+    string,
+    {
+      status: 'online' | 'afk' | 'offline' | 'unknown';
+      afkMinutes?: number;
+      onlineMinutes?: number | null;
+      longSession?: boolean;
+    }
+  >;
 }
 
 interface SwitchItem {
@@ -111,6 +134,7 @@ export const GameHubWidget: React.FC<GameHubWidgetProps> = ({
 
   const [fullConfig, setFullConfig] = useState<Record<string, unknown> | null>(null);
   const [enemies, setEnemies] = useState<EnemyItem[]>(preview ? PREVIEW_ENEMIES : []);
+  const [rustPlayers, setRustPlayers] = useState<WidgetRustPlayers | null>(null);
   const [partyFilter, setPartyFilter] = useState<string>('ALL');
   const [quickOpen, setQuickOpen] = useState(false);
   const [quickDraft, setQuickDraft] = useState({ playerName: '', baseGrid: '', partyName: '', partyColor: '#ef4444', threatLevel: 'high' as EnemyItem['threatLevel'] });
@@ -208,6 +232,25 @@ export const GameHubWidget: React.FC<GameHubWidgetProps> = ({
     });
     return () => {
       alive = false;
+    };
+  }, [preview, effectiveKind]);
+
+  // Auto-fetch Rust server players & enemy online/AFK statuses for rust-enemies widget
+  useEffect(() => {
+    if (preview || effectiveKind !== 'rust-enemies') return;
+    let alive = true;
+    const loadPlayers = () => {
+      fetchGameHubJson<WidgetRustPlayers>('/api/gamehub/rust/players', { ttlMs: 20000 })
+        .then((d) => {
+          if (alive && d) setRustPlayers(d);
+        })
+        .catch(() => {});
+    };
+    loadPlayers();
+    const id = window.setInterval(loadPlayers, 30000);
+    return () => {
+      alive = false;
+      window.clearInterval(id);
     };
   }, [preview, effectiveKind]);
 
@@ -327,9 +370,13 @@ export const GameHubWidget: React.FC<GameHubWidgetProps> = ({
 
   const handleQuickAddEnemy = async () => {
     if (!quickDraft.playerName.trim() || !fullConfig) return;
+    const nameTrimmed = quickDraft.playerName.trim();
+    const matched = rustPlayers?.players?.find((p) => p.name.toLowerCase() === nameTrimmed.toLowerCase());
     const item: EnemyItem = {
       id: `en-${Date.now().toString(36)}`,
-      playerName: quickDraft.playerName.trim(),
+      playerName: nameTrimmed,
+      battleMetricsPlayerId: matched?.battleMetricsPlayerId || undefined,
+      steamId: matched?.steamId || undefined,
       baseGrid: quickDraft.baseGrid.trim() || '不明',
       partyName: quickDraft.partyName.trim() || 'ソロ',
       partyColor: quickDraft.partyColor,
@@ -456,7 +503,19 @@ export const GameHubWidget: React.FC<GameHubWidgetProps> = ({
 
           {quickOpen && !preview && (
             <div style={{ padding: 8, borderRadius: 10, background: 'var(--bg-surface-2)', display: 'grid', gridTemplateColumns: '1fr 80px', gap: 6, flexShrink: 0 }}>
-              <input className="text-input" style={{ height: 28, fontSize: 11.5 }} placeholder="敵ユーザー名" value={quickDraft.playerName} onChange={(e) => setQuickDraft({ ...quickDraft, playerName: e.target.value })} />
+              <input
+                className="text-input"
+                list="rust-widget-server-players"
+                style={{ height: 28, fontSize: 11.5 }}
+                placeholder="敵ユーザー名 (サーバーから選択可)"
+                value={quickDraft.playerName}
+                onChange={(e) => setQuickDraft({ ...quickDraft, playerName: e.target.value })}
+              />
+              <datalist id="rust-widget-server-players">
+                {(rustPlayers?.players ?? []).map((p) => (
+                  <option key={p.id} value={p.name} />
+                ))}
+              </datalist>
               <input className="text-input" style={{ height: 28, fontSize: 11.5 }} placeholder="拠点 G14" value={quickDraft.baseGrid} onChange={(e) => setQuickDraft({ ...quickDraft, baseGrid: e.target.value })} />
               <input className="text-input" style={{ height: 28, fontSize: 11.5 }} placeholder="パーティー名" value={quickDraft.partyName} onChange={(e) => setQuickDraft({ ...quickDraft, partyName: e.target.value })} />
               <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}>
@@ -487,6 +546,21 @@ export const GameHubWidget: React.FC<GameHubWidgetProps> = ({
             ) : (
               visibleEnemies.map((en) => {
                 const pColor = resolvePartyColor(en.partyName, en.partyColor);
+                const liveSt = preview
+                  ? { status: 'online' as const, onlineMinutes: 42 }
+                  : rustPlayers?.enemyStatuses?.[en.id];
+                const st = liveSt?.status ?? 'unknown';
+                const stColor = st === 'online' ? '#10b981' : st === 'afk' ? '#f59e0b' : st === 'offline' ? '#64748b' : '#94a3b8';
+                const stText =
+                  st === 'afk'
+                    ? `AFK ${liveSt?.afkMinutes ?? 0}m`
+                    : st === 'online'
+                      ? liveSt?.onlineMinutes != null
+                        ? `ON ${liveSt.onlineMinutes >= 60 ? `${Math.floor(liveSt.onlineMinutes / 60)}h${liveSt.onlineMinutes % 60}m` : `${liveSt.onlineMinutes}m`}`
+                        : 'ON'
+                      : st === 'offline'
+                        ? 'OFF'
+                        : '';
                 return (
                   <div
                     key={en.id}
@@ -503,8 +577,24 @@ export const GameHubWidget: React.FC<GameHubWidgetProps> = ({
                     }}
                   >
                     <div style={{ minWidth: 0 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                         <strong style={{ fontSize: 12.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{en.playerName}</strong>
+                        {stText && (
+                          <span
+                            style={{
+                              fontSize: 9.5,
+                              fontWeight: 700,
+                              padding: '1px 6px',
+                              borderRadius: 999,
+                              background: `${stColor}22`,
+                              color: stColor,
+                              border: `1px solid ${stColor}55`,
+                              fontFamily: 'var(--font-mono)'
+                            }}
+                          >
+                            {stText}
+                          </span>
+                        )}
                         <span style={{ fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 999, background: `${pColor}25`, color: pColor }}>
                           <Users size={9} style={{ verticalAlign: '-1px', marginRight: 2 }} />
                           {en.partyName || 'ソロ'}
